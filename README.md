@@ -25,10 +25,6 @@ AirCast is a wireless audio receiver and Snapcast client for ESP32-S3. It plays 
 
 ## Hardware
 
-<p align="center">
-  <img src="images/aircast-wiring.jpg" alt="ESP32-S3 wiring diagram" width="80%">
-</p>
-
 Typical build:
 
 - ESP32-S3 board
@@ -51,17 +47,9 @@ Or flash individual files from `build/`.
 
 ## Web interface
 
-<p align="center">
-  <img src="images/aircast-webui.jpg" alt="AirCast web interface" width="80%">
-</p>
-
 Open the device IP in a browser to change Wi-Fi, EQ, DSP, latency, and Snapcast settings.
 
 ## Android app
-
-<p align="center">
-  <img src="images/aircast-android.jpg" alt="AirCast Android app" width="40%">
-</p>
 
 The Android app captures phone audio with `REMOTE_SUBMIX` and streams it to the ESP32 through the Rust Snapcast server.
 
