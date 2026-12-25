@@ -766,15 +766,42 @@ static void flush_tiny_state(biquad_state_t *states, uint8_t count) {
   }
 }
 
+/* Run one channel through its filter chain. Each filter walks the whole
+ * block with its coefficients and state held in local variables, instead of
+ * walking the filter list per sample and reloading every state/coefficient.
+ * The arithmetic and order per sample are exactly the same as
+ * process_chain_hot(), so the output stays bit-identical. */
+static inline void eq_chain_block(float *channel, size_t frames,
+                                  const biquad_coeff_t *coeff,
+                                  biquad_state_t *state, uint8_t count,
+                                  float preamp_gain) {
+  if (preamp_gain != 1.0f) {
+    for (size_t i = 0; i < frames; ++i) channel[i * 2] *= preamp_gain;
+  }
+  for (uint8_t f = 0; f < count; ++f) {
+    const biquad_coeff_t c = coeff[f];
+    biquad_state_t *st = &state[f];
+    float z1 = st->z1, z2 = st->z2;
+    float *p = channel;
+    for (size_t i = 0; i < frames; ++i) {
+      const float x = *p;
+      const float y = c.b0 * x + z1;
+      z1 = c.b1 * x - c.a1 * y + z2;
+      z2 = c.b2 * x - c.a2 * y;
+      *p = y;
+      p += 2;
+    }
+    st->z1 = z1;
+    st->z2 = z2;
+  }
+}
+
 static inline void process_stereo_eq(float *pcm, size_t frames) {
   const eq_plan_t *p = &s_eq.plan;
-  for (size_t i = 0; i < frames; ++i) {
-    const size_t k = i * 2;
-    pcm[k] = process_chain_hot(pcm[k], p->coeff[0], s_eq.state[0],
-                               p->active[0], p->preamp_gain[0]);
-    pcm[k + 1] = process_chain_hot(pcm[k + 1], p->coeff[1], s_eq.state[1],
-                                   p->active[1], p->preamp_gain[1]);
-  }
+  eq_chain_block(pcm, frames, p->coeff[0], s_eq.state[0], p->active[0],
+                 p->preamp_gain[0]);
+  eq_chain_block(pcm + 1, frames, p->coeff[1], s_eq.state[1], p->active[1],
+                 p->preamp_gain[1]);
 }
 
 static inline float source_of(const float *frame,

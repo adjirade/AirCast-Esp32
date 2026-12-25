@@ -9,6 +9,16 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 1.7.19~2
+  espressif/esp-dsp:
+    component_hash: ed9ac175b14e0414399a2b33c525579414b5bad19a2a67b12ea212def96f9a98
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=4.2'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.8.2
   espressif/esp_audio_codec:
     component_hash: a5b9275af74247e3ce536d16a7080e4d77207a185b63e1bea368eb4d57176c2b
     dependencies:
@@ -19,16 +29,6 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 2.6.2
-  espressif/led_strip:
-    component_hash: 027f68f2b57b0dca1d68dff6cc1139d9093825aa808c2bc3ca42bb2ce530fce9
-    dependencies:
-    - name: idf
-      require: private
-      version: '>=5.2'
-    source:
-      registry_url: https://components.espressif.com/
-      type: service
-    version: 3.1.1
   espressif/libsodium:
     component_hash: d4066b373fc6d4c5196db42aeea7faef4ac7f3080af96c2b74e2476c08b78dc1
     dependencies:
@@ -52,14 +52,14 @@ dependencies:
   idf:
     source:
       type: idf
-    version: 6.1.0
+    version: 6.1.1
 direct_dependencies:
 - espressif/cjson
+- espressif/esp-dsp
 - espressif/esp_audio_codec
-- espressif/led_strip
 - espressif/libsodium
 - espressif/mdns
 - idf
-manifest_hash: 936693d48dbda6a7f7c7d35fb6a24f4b8be8fbfa9cba171c9b70e0d17bce000a
+manifest_hash: 87df562a031955ef0569d4cdb4469520b36dca77b82a24215e360d7e6ea351c0
 target: esp32s3
 version: 3.0.0

@@ -1,0 +1,17 @@
+[package]
+name = "airplay-dsp-tools"
+version = "0.1.0"
+edition = "2021"
+description = "Host-side DSP tooling for airplay-esp32 (filter design, config generation, tests). Built with cargo or blaze."
+
+[dependencies]
+
+[dev-dependencies]
+
+[[bin]]
+name = "dsp-tools"
+path = "src/main.rs"
+
+[lib]
+name = "airplay_dsp_tools"
+path = "src/lib.rs"

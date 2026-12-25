@@ -15,3 +15,12 @@ sdkconfig.*
 
 # Roadmaps are working notes, kept locally (docs/ holds what readers need)
 ROADMAP_*.md
+
+# Rust build output
+tools/dsp/target/
+
+# Local SDKs and toolchains (ESP-IDF, idf_tools store, headless Chrome)
+.tools/
+
+# upstream test build (testing/original)
+testing/

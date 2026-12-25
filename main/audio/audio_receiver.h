@@ -132,3 +132,22 @@ esp_err_t audio_receiver_set_output_latency_us(int32_t us, bool persist);
  * restore AirPlay afterwards. Blocks ~2-3 s. Does NOT apply the result. */
 esp_err_t audio_receiver_measure_output_latency(latency_cal_result_t *res,
                                                 bool audible);
+
+/* Local PCM source (Snapcast client). A 16-bit stereo ring in PSRAM is
+ * played through the same output stage as AirPlay (EQ, volume, loudness, DSP,
+ * limiter). */
+/* Allocate the local ring early (before Snapcast queues many chunks) so it
+ * stays one contiguous PSRAM block. */
+esp_err_t audio_receiver_local_reserve(void);
+esp_err_t audio_receiver_local_start(uint32_t sample_rate);
+void audio_receiver_local_stop(void);
+/* Copies stereo int16 frames into the local ring; returns frames accepted. */
+uint32_t audio_receiver_local_write(const int16_t *stereo, uint32_t frames);
+bool audio_receiver_local_is_active(void);
+/* Frames waiting in the local ring (read by the Snapcast player for timing). */
+uint32_t audio_receiver_local_buffered(void);
+uint32_t audio_receiver_local_underflows(void);
+/* Target ring fill in frames for the local clock-drift servo (Snapcast). */
+void audio_receiver_local_set_target_frames(uint32_t frames);
+/* Current I2S correction applied by the local servo (ppm). */
+int32_t audio_receiver_local_tune_ppm(void);

@@ -14,8 +14,8 @@ extern "C" {
 #define AUDIO_EQ_MAX_FILTERS_PER_CHANNEL 24U
 
 /* Bi-amp: the crossover between the two amplifier outputs. */
-#define AUDIO_EQ_XOVER_MIN_HZ      800.0f
-#define AUDIO_EQ_XOVER_MAX_HZ      8000.0f
+#define AUDIO_EQ_XOVER_MIN_HZ      80.0f
+#define AUDIO_EQ_XOVER_MAX_HZ      5000.0f
 #define AUDIO_EQ_XOVER_DEFAULT_HZ  2500.0f
 #define AUDIO_EQ_XOVER_DEFAULT_DB  24U
 /* Delay of one amplifier output (driver time alignment): 1 ms = 34 cm. */

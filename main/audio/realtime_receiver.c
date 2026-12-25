@@ -65,28 +65,58 @@
 static const char *TAG = "airplay_rt";
 
 /* Reserved once during audio init, before RTSP sessions fragment internal RAM.
- * Keep these allocations across codec changes and Wi-Fi scan release/reinit. */
+ * Keep these allocations across codec changes and Wi-Fi scan release/reinit.
+ * Every realtime task uses a static stack/TCB so a new AirPlay session can
+ * never fail to start because the internal heap has no 4 KiB block left. */
 static StackType_t *s_data_task_stack;
 static StaticTask_t *s_data_task_tcb;
+static StackType_t *s_ctrl_task_stack;
+static StaticTask_t *s_ctrl_task_tcb;
+static StackType_t *s_work_task_stack;
+static StaticTask_t *s_work_task_tcb;
+static StackType_t *s_resend_task_stack;
+static StaticTask_t *s_resend_task_tcb;
 static TaskHandle_t s_data_task;
+static TaskHandle_t s_ctrl_task;
+static TaskHandle_t s_work_task;
+static TaskHandle_t s_resend_task;
 
-esp_err_t realtime_receiver_reserve_data_task_memory(void) {
-  if (s_data_task_stack && s_data_task_tcb) return ESP_OK;
+static esp_err_t reserve_static_task(const char *name, size_t stack_bytes,
+                                     StackType_t **stack_out,
+                                     StaticTask_t **tcb_out) {
+  if (*stack_out && *tcb_out) return ESP_OK;
   StackType_t *stack = heap_caps_malloc(
-      RT_DATA_RX_STACK, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+      stack_bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   StaticTask_t *tcb = heap_caps_malloc(
       sizeof(*tcb), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   if (!stack || !tcb) {
     heap_caps_free(stack);
     heap_caps_free(tcb);
-    ESP_LOGE(TAG, "alac_data memory reservation failed: stack=%u TCB=%u bytes",
-             (unsigned)RT_DATA_RX_STACK, (unsigned)sizeof(*tcb));
+    ESP_LOGE(TAG, "%s memory reservation failed: stack=%u TCB=%u bytes",
+             name, (unsigned)stack_bytes, (unsigned)sizeof(*tcb));
     return ESP_ERR_NO_MEM;
   }
-  s_data_task_stack = stack;
-  s_data_task_tcb = tcb;
-  ESP_LOGI(TAG, "alac_data memory reserved: internal stack=%u TCB=%u bytes",
-           (unsigned)RT_DATA_RX_STACK, (unsigned)sizeof(*tcb));
+  *stack_out = stack;
+  *tcb_out = tcb;
+  return ESP_OK;
+}
+
+esp_err_t realtime_receiver_reserve_data_task_memory(void) {
+  if (reserve_static_task("alac_data", RT_DATA_RX_STACK,
+                          &s_data_task_stack, &s_data_task_tcb) != ESP_OK ||
+      reserve_static_task("alac_work", RT_WORK_STACK,
+                          &s_work_task_stack, &s_work_task_tcb) != ESP_OK ||
+      reserve_static_task("alac_resend", RT_RESEND_STACK,
+                          &s_resend_task_stack, &s_resend_task_tcb) != ESP_OK ||
+      reserve_static_task("alac_ctrl", RT_CTRL_RX_STACK,
+                          &s_ctrl_task_stack, &s_ctrl_task_tcb) != ESP_OK) {
+    return ESP_ERR_NO_MEM;
+  }
+  ESP_LOGI(TAG,
+           "RT task memory reserved: internal stacks data=%u ctrl=%u work=%u "
+           "resend=%u bytes",
+           (unsigned)RT_DATA_RX_STACK, (unsigned)RT_CTRL_RX_STACK,
+           (unsigned)RT_WORK_STACK, (unsigned)RT_RESEND_STACK);
   return ESP_OK;
 }
 
@@ -818,8 +848,8 @@ static void control_rx_task(void *arg) {
     }
     process_control_packet(s_rt.control_packet, (size_t)n);
   }
-  rt_task_release();
-  vTaskDelete(NULL);
+  /* The stop path deletes this static task only after it is suspended. */
+  for (;;) vTaskSuspend(NULL);
 }
 
 static void worker_note_gap(uint32_t previous_ext, uint32_t current_ext,
@@ -849,9 +879,7 @@ static void alac_worker_task(void *arg) {
   if (!decoder) {
     ESP_LOGE(TAG, "failed to create ALAC decoder");
     rt_request_stop();
-    rt_task_release();
-    vTaskDelete(NULL);
-    return;
+    for (;;) vTaskSuspend(NULL);
   }
 
   AUDIO_DIAG_LIFECYCLE_TASK_STARTED(AUDIO_DIAG_TASK_RT_WORK,
@@ -923,8 +951,7 @@ static void alac_worker_task(void *arg) {
   }
 
   alac_decoder_destroy(decoder);
-  rt_task_release();
-  vTaskDelete(NULL);
+  for (;;) vTaskSuspend(NULL);
 }
 
 static void resend_task(void *arg) {
@@ -963,8 +990,7 @@ static void resend_task(void *arg) {
 
   }
 
-  rt_task_release();
-  vTaskDelete(NULL);
+  for (;;) vTaskSuspend(NULL);
 }
 
 size_t realtime_receiver_packet_workspace_size(void) {
@@ -1036,7 +1062,11 @@ static esp_err_t ensure_transport_resources(void) {
   }
   if (!s_rt.pcm) {
     s_rt.pcm = heap_caps_malloc(RT_PCM_CAPACITY_FRAMES * 2U * sizeof(int16_t),
-                                MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+                                MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_rt.pcm) {
+      s_rt.pcm = heap_caps_malloc(RT_PCM_CAPACITY_FRAMES * 2U * sizeof(int16_t),
+                                  MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    }
     if (!s_rt.pcm) s_rt.pcm = malloc(RT_PCM_CAPACITY_FRAMES * 2U * sizeof(int16_t));
   }
   if (!s_rt.seen) {
@@ -1177,42 +1207,36 @@ esp_err_t realtime_receiver_start(uint16_t data_port, uint16_t control_port,
   rt_set_running(true);
 
   rt_task_reserve();
-  if (xTaskCreatePinnedToCore(alac_worker_task, "alac_work", RT_WORK_STACK, NULL,
-                              RT_WORK_PRIORITY, NULL, RT_TASK_CORE) != pdPASS) {
-    ESP_LOGE(TAG, "Task start failed: alac_work stack=%u bytes "
-                 "internalFree=%u internalLargest=%u internalMin=%u bytes",
-             (unsigned)RT_WORK_STACK,
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
-             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
-             (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+  s_work_task = xTaskCreateStaticPinnedToCore(
+      alac_worker_task, "alac_work", RT_WORK_STACK, NULL, RT_WORK_PRIORITY,
+      s_work_task_stack, s_work_task_tcb, RT_TASK_CORE);
+  if (!s_work_task) {
+    ESP_LOGE(TAG, "Task start failed: alac_work static stack=%u bytes",
+             (unsigned)RT_WORK_STACK);
     rt_task_release();
     realtime_receiver_stop();
     return ESP_FAIL;
   }
   rt_task_reserve();
-  if (xTaskCreatePinnedToCore(resend_task, "alac_resend", RT_RESEND_STACK, NULL,
-                              RT_RESEND_PRIORITY, NULL, RT_TASK_CORE) != pdPASS) {
-    ESP_LOGE(TAG, "Task start failed: alac_resend stack=%u bytes "
-                 "internalFree=%u internalLargest=%u internalMin=%u bytes",
-             (unsigned)RT_RESEND_STACK,
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
-             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
-             (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+  s_resend_task = xTaskCreateStaticPinnedToCore(
+      resend_task, "alac_resend", RT_RESEND_STACK, NULL, RT_RESEND_PRIORITY,
+      s_resend_task_stack, s_resend_task_tcb, RT_TASK_CORE);
+  if (!s_resend_task) {
+    ESP_LOGE(TAG, "Task start failed: alac_resend static stack=%u bytes",
+             (unsigned)RT_RESEND_STACK);
     rt_task_release();
     realtime_receiver_stop();
     return ESP_FAIL;
   }
   if (s_rt.control_sock >= 0) {
     rt_task_reserve();
-    if (xTaskCreatePinnedToCore(control_rx_task, "alac_ctrl", RT_CTRL_RX_STACK,
-                                NULL, RT_CTRL_RX_PRIORITY, NULL,
-                                RT_TASK_CORE) != pdPASS) {
-      ESP_LOGE(TAG, "Task start failed: alac_ctrl stack=%u bytes "
-                   "internalFree=%u internalLargest=%u internalMin=%u bytes",
-               (unsigned)RT_CTRL_RX_STACK,
-               (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
-               (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
-               (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    s_ctrl_task = xTaskCreateStaticPinnedToCore(
+        control_rx_task, "alac_ctrl", RT_CTRL_RX_STACK, NULL,
+        RT_CTRL_RX_PRIORITY, s_ctrl_task_stack, s_ctrl_task_tcb,
+        RT_TASK_CORE);
+    if (!s_ctrl_task) {
+      ESP_LOGE(TAG, "Task start failed: alac_ctrl static stack=%u bytes",
+               (unsigned)RT_CTRL_RX_STACK);
       rt_task_release();
       realtime_receiver_stop();
       return ESP_FAIL;
@@ -1223,12 +1247,8 @@ esp_err_t realtime_receiver_start(uint16_t data_port, uint16_t control_port,
       data_rx_task, "alac_data", RT_DATA_RX_STACK, NULL, RT_DATA_RX_PRIORITY,
       s_data_task_stack, s_data_task_tcb, RT_TASK_CORE);
   if (!s_data_task) {
-    ESP_LOGE(TAG, "Task start failed: alac_data stack=%u bytes "
-                 "internalFree=%u internalLargest=%u internalMin=%u bytes",
-             (unsigned)RT_DATA_RX_STACK,
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
-             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
-             (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    ESP_LOGE(TAG, "Task start failed: alac_data static stack=%u bytes",
+             (unsigned)RT_DATA_RX_STACK);
     rt_task_release();
     realtime_receiver_stop();
     return ESP_FAIL;
@@ -1244,21 +1264,31 @@ void realtime_receiver_stop(void) {
   if (s_rt.data_sock >= 0) shutdown(s_rt.data_sock, SHUT_RDWR);
   if (s_rt.control_sock >= 0) shutdown(s_rt.control_sock, SHUT_RDWR);
 
-  for (int i = 0; !all_tasks_stopped() && i < 100; ++i) {
-    /* No caller resumes this task. eSuspended means it has left the receive
-     * loop and is no longer executing on either core. External deletion then
-     * completes kernel/TLS cleanup synchronously before the TCB can be reused. */
-    if (s_data_task && eTaskGetState(s_data_task) == eSuspended) {
-      vTaskDelete(s_data_task);
-      s_data_task = NULL;
-      rt_task_release();
+  for (int i = 0; !all_tasks_stopped() && i < 200; ++i) {
+    /* No caller resumes these tasks. eSuspended means the task has left the
+     * receive loop and is no longer executing on either core. External
+     * deletion then completes kernel cleanup synchronously before the static
+     * TCB/stack can be reused by the next session. live_tasks is decremented
+     * only after deletion, so the stop path cannot exit early. */
+    TaskHandle_t *handles[] = {&s_data_task, &s_work_task, &s_resend_task,
+                               &s_ctrl_task};
+    for (size_t k = 0; k < sizeof(handles) / sizeof(handles[0]); ++k) {
+      TaskHandle_t *h = handles[k];
+      if (*h && eTaskGetState(*h) == eSuspended) {
+        vTaskDelete(*h);
+        *h = NULL;
+        rt_task_release();
+      }
     }
     if (!all_tasks_stopped()) vTaskDelay(pdMS_TO_TICKS(10));
   }
   if (!all_tasks_stopped()) {
-    ESP_LOGE(TAG, "Realtime stop timed out: liveTasks=%u dataTask=%p; restart blocked",
+    ESP_LOGE(TAG,
+             "Realtime stop timed out: liveTasks=%u data=%p work=%p resend=%p "
+             "ctrl=%p; restart blocked",
              (unsigned)__atomic_load_n(&s_rt.live_tasks, __ATOMIC_ACQUIRE),
-             (void *)s_data_task);
+             (void *)s_data_task, (void *)s_work_task, (void *)s_resend_task,
+             (void *)s_ctrl_task);
   }
 
   if (all_tasks_stopped()) {

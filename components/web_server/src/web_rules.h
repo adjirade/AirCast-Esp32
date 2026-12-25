@@ -24,6 +24,12 @@ typedef struct {
   bool wifi_connected;
   const char *role;
   uint32_t free_heap;
+  uint32_t internal_free;
+  uint32_t internal_largest;
+  uint32_t internal_min;
+  uint32_t psram_free;
+  uint32_t psram_largest;
+  uint32_t psram_min;
   bool have_ap; /* the wifi_* keys below only when true */
   const char *wifi_ssid;
   uint8_t wifi_bssid[6];

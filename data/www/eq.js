@@ -1,68 +1,7 @@
-<!DOCTYPE html><html><head>
-<meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
-<title>AirPlay Audio EQ</title>
-<style>
-*{box-sizing:border-box;margin:0;padding:0}body{font-family:-apple-system,system-ui,sans-serif;background:linear-gradient(135deg,#1a1a2e 0%,#16213e 100%);min-height:100vh;padding:20px;color:#fff}.wrap{max-width:900px;margin:0 auto}.header{text-align:center;padding:24px 0}.header h1{font-size:26px;font-weight:600;margin-bottom:8px}.header p,.hint{color:#9aa0ad;font-size:13px}.card{background:rgba(255,255,255,.05);backdrop-filter:blur(10px);border-radius:16px;padding:20px;margin-bottom:16px;border:1px solid rgba(255,255,255,.1)}.card h2{font-size:16px;font-weight:600;margin-bottom:16px;color:#8b7bff}.output-title{flex-wrap:wrap;display:flex;justify-content:space-between;align-items:center;gap:10px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.form-group{margin-bottom:14px}.form-group label{display:block;font-size:11px;color:#999;margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px}input[type=number],select{width:100%;padding:11px 12px;background:#10172b;border:1px solid rgba(255,255,255,.14);border-radius:8px;color:#fff;font-size:14px}input:focus,select:focus{outline:none;border-color:#8b7bff}.toggle{display:flex;align-items:center;gap:10px;margin-bottom:16px}.filter{background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px;margin-bottom:10px}.filter-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.filter-title{font-weight:600;font-size:14px}.filter-grid{display:grid;grid-template-columns:1.1fr 1fr 1fr 1fr;gap:10px}.filter-grid .form-group{margin:0}.btn{display:inline-block;padding:11px 18px;border:none;border-radius:8px;font-size:14px;font-weight:500;cursor:pointer;text-decoration:none}.btn-primary{background:#8b7bff;color:#fff}.btn-secondary{background:rgba(255,255,255,.1);color:#fff}.btn-danger{background:#5c1a1a;color:#fff}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.msg{padding:10px;border-radius:6px;margin-top:12px;font-size:13px}.msg.ok{background:rgba(27,67,50,.65)}.msg.err{background:rgba(92,26,26,.65)}.msg.info{background:rgba(15,52,96,.65)}.disabled{opacity:.55}.count{font-size:12px;color:#9aa0ad}input[type=range]{width:100%;accent-color:#8b7bff}.loud-graph{width:100%;height:auto;display:block;margin:14px 0 6px;background:rgba(0,0,0,.22);border-radius:10px}.loud-now{font-size:13px;color:#cfd3dc}@media(max-width:650px){.grid,.filter-grid{grid-template-columns:1fr 1fr}.wrap{max-width:100%}}@media(max-width:430px){.grid,.filter-grid{grid-template-columns:1fr}}
-</style><style>/* theme */:root{--bg:#000;--panel:#0f0f10;--panel2:#17171a;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.16);--text:#f4f4f5;--muted:#8d8d93;--accent:#8b7bff;--glow:linear-gradient(90deg,#3b5bff,#8b5cff 50%,#ff3d7f)}body{font-family:-apple-system,'SF Pro Display','Helvetica Neue',system-ui,sans-serif;-webkit-font-smoothing:antialiased;background:var(--bg) radial-gradient(1200px 500px at 50% -200px,rgba(110,90,255,.16),transparent 70%) no-repeat;color:var(--text)}a{color:var(--accent)}.header h1,h1{font-weight:300;letter-spacing:.5px}.header::after{content:'';display:block;width:56px;height:3px;margin:14px auto 0;border-radius:2px;background:var(--glow)}.header p,.hint,.sub{color:var(--muted)}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;backdrop-filter:none}.card h2{color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:1.6px}.btn{border-radius:999px;font-weight:600;letter-spacing:.3px;font-family:inherit}.btn-primary,.btn:not(.btn-secondary):not(.btn-danger):not(.sec){background:#fff;color:#000}.btn-primary:hover,.btn:not(.btn-secondary):not(.btn-danger):not(.sec):hover{background:#dcdcdc}.btn-secondary,.btn.sec{background:transparent;color:var(--text);border:1px solid var(--line2)}.btn-secondary:hover,.btn.sec:hover{border-color:#fff}.btn-danger{background:transparent;color:#ff8a80;border:1px solid rgba(255,69,58,.5)}input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select{background:#0a0a0b;border:1px solid var(--line2);border-radius:10px;color:var(--text);font-family:inherit}input:focus,select:focus{border-color:var(--accent)}input[type=checkbox],input[type=range]{accent-color:var(--accent)}.msg.ok{background:rgba(48,209,88,.12);color:#7ee2a0}.msg.err{background:rgba(255,69,58,.14);color:#ff8a80}.msg.info{background:rgba(139,123,255,.12);color:#c4b2ff}.filter{background:var(--panel2);border-color:var(--line)}.loud-graph{background:var(--panel2)}.count{color:var(--muted)}</style><style>.seg{display:inline-flex;border:1px solid var(--line2);border-radius:999px;overflow:hidden;flex-wrap:wrap}.seg button{background:transparent;color:var(--text);border:0;padding:8px 16px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer}.seg button.on{background:#fff;color:#000}.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}.row+.row{margin-top:12px}.row .num{width:76px;padding:7px 8px;font-size:13px;text-align:center}.pill{background:transparent;color:var(--text);border:1px solid var(--line2);border-radius:999px;font-size:12px;padding:5px 12px;font-weight:600;font-family:inherit;cursor:pointer}.pill.on{background:#fff;color:#000;border-color:#fff}.pill.warn{border-color:rgba(255,69,58,.5);color:#ff8a80}.pill:disabled{opacity:.4;cursor:default}.badge{font-size:12px;padding:4px 10px;border-radius:999px}.badge.ok{background:rgba(48,209,88,.12);color:#7ee2a0}.badge.hot{background:rgba(255,159,10,.14);color:#ffc76b}.way-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.way-head h2{margin:0}.dot{width:10px;height:10px;border-radius:50%;flex:none}.eq-graph{width:100%;height:auto;display:block;margin:12px 0 6px;background:var(--panel2);border-radius:10px}.strip-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}.strip{display:grid;grid-template-columns:22px repeat(24,minmax(0,1fr));gap:2px;align-items:center;min-width:700px}.strip .c{display:flex;flex-direction:column;align-items:center;gap:3px;border-radius:6px;padding:3px 0;cursor:pointer}.strip .c.sel{background:var(--panel2)}.strip input[type=range]{writing-mode:vertical-lr;direction:rtl;width:18px;height:120px;margin:0}.strip input[type=range]:disabled{opacity:.25}.strip input.t{width:100%;min-width:0;height:22px;padding:0;font-size:11px;text-align:center;border-radius:5px}.strip input.t:disabled{opacity:.35}.lab{font-size:11px;color:var(--muted);text-align:right}.g{font-size:11px;color:#cfd3dc;height:14px;white-space:nowrap}.band-row{margin-top:12px}.pending{background:rgba(255,159,10,.12);color:#ffc76b;border-radius:10px;padding:10px 12px;font-size:13px;margin-top:12px}</style>
-<style>
-#eq-settings{border:0;min-inline-size:0} .setting+.setting{margin-top:18px}
-.setting h2{margin-bottom:9px} .setting .hint{margin-top:8px}
-.card>summary{cursor:pointer;font-size:15px;font-weight:600}
-.card[open]>summary{margin-bottom:16px} .eq-way+.eq-way{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
-.crossover-frequency input[type=range]{flex:1;min-width:120px}
-[hidden]{display:none!important}
-</style>
-</head><body><div class='wrap'>
-<div class='header'><h1>Audio EQ</h1></div>
-<fieldset id='eq-settings' aria-label='Speaker and EQ settings' disabled>
-<div class='card'>
-<div class='setting'>
-<h2 id='wiring-label'>Speaker wiring</h2>
-<div class='seg' id='mode' role='group' aria-labelledby='wiring-label'><button type='button' data-m='mono'>Full range</button><button type='button' data-m='biamp'>Bi-amp</button></div>
-<p class='hint' id='mode-hint'></p>
-</div>
-<div class='setting'>
-<h2 id='roles-label'>This speaker plays</h2>
-<div class='seg' id='roles' role='group' aria-labelledby='roles-label'><button type='button' data-role='mono'>Mono</button><button type='button' data-role='left'>Left</button><button type='button' data-role='right'>Right</button><button type='button' data-role='stereo' id='role-stereo'>Stereo</button></div>
-<p class='hint' id='role-hint'></p>
-</div>
-<div class='toggle' style='margin:16px 0 0'><input type='checkbox' id='live' checked><label for='live'>Apply while adjusting</label></div>
-<div id='layout-pending' role='status'></div>
-</div>
-<div class='card' id='xo-card' hidden>
-<h2>Crossover</h2>
-<div class='row'><span id='slope-label'>Slope</span><div class='seg' id='slope' role='group' aria-labelledby='slope-label'><button type='button' data-s='12'>LR2 &middot; 12 dB/oct</button><button type='button' data-s='24'>LR4 &middot; 24 dB/oct</button><button type='button' data-s='48'>LR8 &middot; 48 dB/oct</button></div></div>
-<div class='row crossover-frequency'><label for='xo-r'>Frequency</label><input type='range' id='xo-r' min='0' max='1000' step='1'><input type='number' class='num' id='xo-n' min='800' max='8000' step='any' aria-label='Crossover frequency in Hz'><span>Hz</span></div>
-<div class='row'><span>Tweeter on</span><b id='tw-side'></b><button type='button' class='pill' id='swap'>Swap outputs</button></div>
-<div id='driver-alignment'></div>
-<p class='hint' style='margin-top:12px'>The crossover runs even when EQ is off. Selecting LR2 inverts the tweeter automatically. Tweeters are usually louder than woofers: lower the tweeter's Level until both drivers sound balanced.</p>
-</div>
-<details class='card'>
-<summary>Equalizer</summary>
-<div class='toggle'><input type='checkbox' id='eq-enabled'><label for='eq-enabled'>Enable EQ and preamp</label></div>
-<div class='row' style='margin-bottom:16px'><button type='button' class='pill' data-mute='left'>Mute amp L</button><button type='button' class='pill' data-mute='right'>Mute amp R</button><span>Output mutes act immediately.</span></div>
-<div class='row' id='stereo-import' hidden><button type='button' class='pill' data-import='both'>Import REW for both</button></div>
-<input type='file' id='rew-file' accept='.txt,text/plain' hidden>
-<div id='rew-msg' role='status' hidden></div>
-<div id='ways'></div>
-</details>
-</fieldset>
-<details class='card' id='loud-card'>
-<summary>Loudness</summary>
-<div class='toggle'><input type='checkbox' id='loud-enabled' onchange='postLoudness()'><label for='loud-enabled'>Boost bass and treble at low volume</label></div>
-<div class='form-group'><label for='loud-ref'>Reference level: <span id='loud-ref-val'>0</span> dB below full volume</label><input type='range' id='loud-ref' min='0' max='20' step='1' value='0' oninput='refPreview()' onchange='postLoudness()'></div>
-<div class='actions' style='margin-top:0'><button class='btn btn-secondary' id='loud-use-btn' onclick='useCurrentVolume()'>Use current volume</button></div>
-<p class='hint' style='margin-top:10px'>Compensation increases below the reference level. Changes save immediately.</p>
-<svg class='loud-graph' id='loud-graph' viewBox='0 0 600 190' role='img' aria-label='Loudness correction curve'></svg>
-<p class='loud-now' id='loud-now'>Loading...</p>
-<div id='loud-msg'></div>
-</details>
-<div class='card'>
-<div class='actions' style='margin-top:0'><button type='button' class='btn btn-primary' id='apply-save-btn' disabled>Apply &amp; Save</button><a href='/' class='btn btn-secondary'>Back</a></div>
-<p class='hint' style='margin-top:10px'>Apply &amp; Save keeps your settings after a restart.</p>
-<div id='eq-msg' role='status'>Loading settings…</div>
-</div>
-</div><script>
+/* Speaker layout, 24-band EQ, crossover and loudness controls.
+ * Runs inside the DSP page; all state is private to this function. */
+(function(){
+
 const NB=24,FS=48000,TYPES=['PK','LS','HS','LP','HP','BP','NOTCH'],GAIN_T=['PK','PK_REW','LS','HS'],Q_T=['PK','PK_REW','LP','HP','BP','NOTCH'];
 const F0=[25,33,44,58,77,100,135,180,235,310,410,550,720,950,1300,1700,2200,2900,3800,5000,6700,8800,12000,16000];
 const SIDES=['left','right'];
@@ -448,5 +387,9 @@ async function postLoudness(){loudBusy=true;lmsg('','');try{const r=await fetch(
 function useCurrentVolume(){if(!loud||loud.output_db===null){lmsg('Start playback and set your usual loud level first.','info');return;}const ref=Math.min(Number(document.getElementById('loud-ref').max),Math.max(0,Math.round(-loud.output_db)));document.getElementById('loud-ref').value=ref;document.getElementById('loud-ref-val').textContent=ref;postLoudness();}
 setInterval(()=>{if(document.visibilityState==='visible')loadLoudness(false);},1000);
 window.addEventListener('resize',drawLoudness);
-window.onload=()=>{loadEq();loadLoudness(true);};
-</script></body></html>
+loadEq();loadLoudness(true);
+
+window.postLoudness=postLoudness;
+window.refPreview=refPreview;
+window.useCurrentVolume=useCurrentVolume;
+})();

@@ -32,8 +32,10 @@ one for the office and a stereo pair for the living room.
 - 🎛️ **Web interface**: 2 × 24-band parametric EQ / active crossover,
   loudness, stereo / mono / left / right routing, output latency with a wired
   measurement, Wi-Fi, firmware updates over Wi-Fi, live logs.
-- 🔌 **Extras**: amplifier power switching, an RGB VU LED and optional
-  hardware buttons (play/pause, next, previous, volume).
+- 🎛️ **Snapcast**: acts as a Snapcast client (TCP 1704, PCM/FLAC/OPUS) with
+  clock sync, auto-discovery by mDNS or a fixed server IP in the web UI.
+- 🔌 **Extras**: amplifier power switching and optional hardware buttons
+  (play/pause, next, previous, volume).
 
 > [!NOTE]
 > **The project is under active development.** Features, defaults and wiring
@@ -146,11 +148,11 @@ configured under **AirPlay Receiver** in `idf.py menuconfig`.
 
 <a href="images/wiring-max98357a.png"><img src="images/wiring-max98357a.png" alt="MAX98357A wiring" width="420" align="right"></a>
 
-| ESP32-S3 | MAX98357A |
+| ESP32-S3 (XIAO pad) | MAX98357A |
 |---|---|
-| GPIO 5 | BCLK |
-| GPIO 6 | LRC (WS) |
-| GPIO 4 | DIN |
+| D2 / GPIO 3 | BCLK |
+| D4 / GPIO 5 | LRC (WS) |
+| D3 / GPIO 4 | DIN |
 | 5V | VIN |
 | GND | GND |
 
@@ -166,11 +168,11 @@ configured under **AirPlay Receiver** in `idf.py menuconfig`.
 
 <a href="images/wiring-pcm5102a-2way.jpg"><img src="images/wiring-pcm5102a-2way.jpg" alt="PCM5102A wiring with a 2-channel amplifier" width="420" align="right"></a>
 
-| ESP32-S3 | PCM5102A |
+| ESP32-S3 (XIAO pad) | PCM5102A |
 |---|---|
-| GPIO 5 | BCK |
-| GPIO 6 | LCK (LRCK / WS) |
-| GPIO 4 | DIN |
+| D2 / GPIO 3 | BCK (bit clock) |
+| D4 / GPIO 5 | LCK (LRCK / WS) |
+| D3 / GPIO 4 | DIN (data) |
 | 5V | VIN |
 | GND | GND |
 | — | SCK: not used (connect to GND, or close the module's SCK bridge) |
@@ -192,7 +194,7 @@ The DAC has a **left and a right output**. Use **Speaker wiring** and
 
 **Active 2-way crossover** (one example, adjust to your drivers):
 
-1. Open `http://<board-ip>/eq` and choose **Bi-amp** and **Mono**.
+1. Open `http://<board-ip>/dsp#speaker` and choose **Bi-amp** and **Mono**.
 2. Choose the crossover frequency and slope in **Crossover**, then set
    **Tweeter on** to the amplifier output that drives the tweeter.
 3. Choose **Apply & Save** and confirm the wiring.
@@ -219,7 +221,6 @@ from the I2S wires.
 | Function | Default GPIO | Notes |
 |---|---|---|
 | Amplifier enable / standby | 21 | switches the amplifier on while AirPlay is connected and off 5 minutes after it disconnects; active high or low |
-| WS2812 RGB VU LED | 38 | the on-board LED of many DevKitC boards; VU / colour music while playing |
 | Buttons: play/pause, next, previous, volume − / + | disabled | any free GPIO, to GND |
 | Wired latency measurement (ADC loopback) | 7 | DAC output → coupling capacitor + bias divider → ADC pin |
 
@@ -282,7 +283,6 @@ idf.py menuconfig
 | **I2S Playout** | BCLK / LRCK / DATA / MCLK GPIOs, default output latency of your DAC, wired latency measurement, web admin password |
 | **AirPlay Receiver** | setup Wi-Fi name and password, HomeKit pairing, artwork, speaker model, optional AAC limiter, hardware buttons |
 | **Amplifier Power Control** | amplifier enable GPIO, active level, power-off delay |
-| **RGB Audio/VU LED** | LED on/off, GPIO, brightness, modes |
 | **AirPlay Logs and Diagnostics** | log detail |
 
 The defaults work for the wiring above, so this step can be skipped.
@@ -346,7 +346,7 @@ Everything is configured in the browser at `http://<board-ip>/`.
 | **Reset** | **Reset HomeKit** forgets pairing and keeps Wi-Fi/audio settings; **Factory Reset** erases all saved data and restarts for Wi-Fi setup |
 | **Audio EQ / System Logs / WiFi Speedtest** | links to the pages below |
 
-### Audio EQ page (`/eq`)
+### Speaker EQ page (`/dsp`)
 
 | Card | What it does |
 |---|---|
@@ -375,37 +375,6 @@ until you import into Shared EQ or choose **Use Shared EQ**.
 ### Other pages
 
 - **`/logs`**: live log of the board over WebSocket.
-- **`/speedtest`**: ping, download and upload between the browser and the
-  board, to check Wi-Fi where the speaker stands.
-
-**Resetting the speaker:** both reset actions ask for confirmation and stop
-AirPlay before erasing data. **Factory Reset** additionally requires typing
-`ERASE ALL`; it clears Wi-Fi networks, name, EQ/routing/preamps, loudness,
-volume, output latency and pairing keys. After a HomeKit reset, remove the
-old speaker entry from Apple Home before adding it again. The installed
-firmware and its build-time defaults remain in place.
-
-**Security:** with a **Web UI admin password** set in `menuconfig`, firmware
-updates, restart, both reset actions, Wi-Fi and name changes and the latency settings and test
-require the user `admin` and that password.
-
-## Technical details
-
-### Audio formats
-
-The receiver advertises these formats; the sender chooses one per stream:
-
-| Transport | Codec | Rate | Bit depth | Frames / packet |
-|---|---|---|---|---|
-| Realtime UDP (type 96) | ALAC | 44.1 kHz | 16-bit | 352 |
-| Buffered TCP (type 103) | ALAC | 44.1 kHz | 16-bit | 352 |
-| Buffered TCP (type 103) | ALAC (lossless) | 48 kHz | 24-bit | 352 |
-| Buffered TCP (type 103) | AAC-LC | 44.1 / 48 kHz | F24 profile, decoded to 32-bit | 1024 |
-
-All formats are **stereo**. 5.1 / 7.1 is not advertised; for wireless
-surround from an Apple TV see the sister project
-[esp32-airplay2-surround](https://github.com/Kristian8606/esp32-airplay2-surround).
-
 - **The sender decides the format**, from the formats the speaker announces
   and from what the content offers. Music from Apple Music typically arrives as
   AAC 48 kHz; system audio, screen mirroring and many apps use realtime ALAC
@@ -477,10 +446,10 @@ smaller buffers and the optional S32 limiter) are listed in
 |---|---|
 | The speaker does not appear in the AirPlay menu | Same Wi-Fi network as the sender; the board's IP in your router; guest networks often block AirPlay. |
 | AirPlay works but the speaker cannot be added to Apple Home | Enable HomeKit and use model `AirPlaySpeaker1,1` in **AirPlay Receiver**; see [Apple Home / HomeKit](#apple-home--homekit). |
-| No sound | **Mute** buttons and **Source mode** on `/eq`; PCM5102A **XSMT** jumper; wiring of BCLK / LRCK / DATA; amplifier enable GPIO. |
-| Dropouts | Wi-Fi signal at the speaker (`/speedtest`, RSSI on the main page). |
+| No sound | **Mute** buttons and **Source mode** on `/dsp`; PCM5102A **XSMT** jumper; wiring of BCLK / LRCK / DATA; amplifier enable GPIO. |
+| Dropouts | Wi-Fi signal at the speaker (RSSI on the main page, live logs at `/logs`). |
 | Speaker early or late in a group | **Output Latency** of that board (DSP, external processors). |
-| Only one channel plays | **Source mode** on `/eq`: *Left input* / *Right input* play one channel on purpose. |
+| Only one channel plays | **Source mode** on `/dsp`: *Left input* / *Right input* play one channel on purpose. |
 
 Useful lines in the serial log or at `http://<board-ip>/logs`:
 
@@ -523,9 +492,8 @@ request and response** in `menuconfig` (verbose; turn it off afterwards).
   allows redistribution in source and binary form without copyright fees but
   **grants no patent rights**: AAC patent licenses are available through Via
   Licensing or the patent owners.
-- Other components (ESP-IDF, `esp_audio_codec`, libsodium, mDNS, cJSON,
-  led_strip) come through the ESP-IDF component manager under their own
-  licenses.
+- Other components (ESP-IDF, `esp_audio_codec`, libsodium, mDNS, cJSON)
+  come through the ESP-IDF component manager under their own licenses.
 
 Sister project by the same author, for 5.1 / 7.1:
 [esp32-airplay2-surround](https://github.com/Kristian8606/esp32-airplay2-surround),

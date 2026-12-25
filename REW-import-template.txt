@@ -1,0 +1,222 @@
+Filter Settings file
+
+Room EQ V5.31
+Equaliser: Generic
+
+# ============================================================================
+# TEMPLATE LENGKAP REW + FULL DSP — speaker AirPlay ESP32-S3
+#
+# Cara pakai:
+#  1. Di REW: EQ -> pilih "Generic", buat filter, lalu
+#     "Export filter settings as text".
+#  2. Edit file itu (atau file ini), lalu di halaman /dsp tekan
+#     "Import REW / Full DSP (.txt)".
+#  3. Atau sebaliknya, "Export REW" dari /dsp lalu edit hasilnya.
+#
+# Aturan parsing:
+#  - Hanya baris "Filter N: ..." dan baris "# @key=value" yang dibaca.
+#    Baris lain dan komentar biasa (diawali #, tanpa @) diabaikan.
+#  - Nilai @key=value tidak boleh mengandung spasi.
+#  - Kalau ada baris Filter, daftar filter MENGGANTIKAN EQ left, right,
+#    dan shared sekaligus. Maksimal 24 filter ON per EQ.
+#  - Filter OFF diabaikan (tidak dihitung).
+#  - Kalau eq_enabled tidak ditulis, import dengan baris Filter otomatis
+#    menyalakan EQ (eq_enabled=1).
+#  - Import ini juga menerapkan semua # @key=value di bawah ke DSP.
+# ============================================================================
+
+# ---------------------------------------------------------------------------
+# A. FILTER EQ (format REW)
+#
+# Format :
+#   Filter N: ON|OFF TIPE Fc <hz> Hz Gain <db> dB Q <q>
+#
+# Tipe yang didukung:
+#   PK / PEQ     = peaking (kurva Q REW Generic)
+#   LS / LSC     = low shelf
+#   HS / HSC     = high shelf
+#   LP / LPQ     = low-pass
+#   HP / HPQ     = high-pass
+#   BP           = band-pass
+#   NOTCH / NO   = notch (band-stop sempit)
+#   None         = slot kosong
+#
+# Batas nilai:
+#   Fc 10 .. 20000 Hz | Gain -24 .. +24 dB | Q 0.05 .. 50
+#   Untuk LP/HP/BP/NOTCH, Gain boleh dihilangkan (default 0 dB).
+#   Q boleh dihilangkan (default 0.7071).
+#
+# Contoh tipe lain (salin dan hapus tanda # di depan):
+#   Filter 1: ON LSC Fc 100 Hz Gain 2.0 dB Q 0.707
+#   Filter 2: ON HSC Fc 8000 Hz Gain -1.5 dB Q 0.707
+#   Filter 3: ON HP Fc 35 Hz Gain 0.0 dB Q 0.707
+#   Filter 4: ON LP Fc 16000 Hz Gain 0.0 dB Q 0.707
+#   Filter 5: ON BP Fc 1000 Hz Gain 0.0 dB Q 2.0
+#   Filter 6: ON NOTCH Fc 60 Hz Gain 0.0 dB Q 8.0
+#   Filter 7: OFF PK Fc 120 Hz Gain -3.0 dB Q 2.0
+# ---------------------------------------------------------------------------
+
+# 24 slot filter siap edit. Semua ON dengan Gain 0.0 dB = netral.
+Filter 1: ON PK Fc 20 Hz Gain 0.0 dB Q 2.0
+Filter 2: ON PK Fc 25 Hz Gain 0.0 dB Q 2.0
+Filter 3: ON PK Fc 31.5 Hz Gain 0.0 dB Q 2.0
+Filter 4: ON PK Fc 40 Hz Gain 0.0 dB Q 2.0
+Filter 5: ON PK Fc 50 Hz Gain 0.0 dB Q 2.0
+Filter 6: ON PK Fc 63 Hz Gain 0.0 dB Q 2.0
+Filter 7: ON PK Fc 80 Hz Gain 0.0 dB Q 2.0
+Filter 8: ON PK Fc 100 Hz Gain 0.0 dB Q 2.0
+Filter 9: ON PK Fc 125 Hz Gain 0.0 dB Q 2.0
+Filter 10: ON PK Fc 160 Hz Gain 0.0 dB Q 2.0
+Filter 11: ON PK Fc 200 Hz Gain 0.0 dB Q 2.0
+Filter 12: ON PK Fc 250 Hz Gain 0.0 dB Q 2.0
+Filter 13: ON PK Fc 315 Hz Gain 0.0 dB Q 2.0
+Filter 14: ON PK Fc 400 Hz Gain 0.0 dB Q 2.0
+Filter 15: ON PK Fc 500 Hz Gain 0.0 dB Q 2.0
+Filter 16: ON PK Fc 630 Hz Gain 0.0 dB Q 2.0
+Filter 17: ON PK Fc 800 Hz Gain 0.0 dB Q 2.0
+Filter 18: ON PK Fc 1000 Hz Gain 0.0 dB Q 2.0
+Filter 19: ON PK Fc 1250 Hz Gain 0.0 dB Q 2.0
+Filter 20: ON PK Fc 1600 Hz Gain 0.0 dB Q 2.0
+Filter 21: ON PK Fc 2000 Hz Gain 0.0 dB Q 2.0
+Filter 22: ON PK Fc 3150 Hz Gain 0.0 dB Q 2.0
+Filter 23: ON PK Fc 6300 Hz Gain 0.0 dB Q 2.0
+Filter 24: ON PK Fc 12500 Hz Gain 0.0 dB Q 2.0
+
+# ---------------------------------------------------------------------------
+# B. MASTER DSP
+# ---------------------------------------------------------------------------
+# @enabled=1                      # 1 = rantai DSP aktif, 0 = bypass total
+# @mute=0                         # 1 = output mute
+# @master_gain_db=0.0             # -60 .. +6 dB
+# @preamp_db=-6.0                 # -12 .. +6 dB, headroom sebelum EQ
+# @dc_blocker=1                   # 1 = high-pass DC blocker aktif
+
+# ---------------------------------------------------------------------------
+# C. VIRTUAL BASS + SUB-HARMONIC (bass dari speaker kecil)
+# ---------------------------------------------------------------------------
+# @vb_enabled=1
+# @vb_mix_db=-9.0                 # -30 .. -3 dB
+# @vb_freq_low_hz=45              # 20 .. 200 Hz
+# @vb_freq_high_hz=95             # 40 .. 400 Hz
+# @vb_drive=2.5                   # 1 .. 8
+# @vb_bias=0.3                    # 0 .. 1.5
+#
+# @subharm_enabled=0              # alias: sub_enabled
+# @subharm_mix_db=-9.0            # -40 .. -3 dB
+# @subharm_freq_low_hz=80         # 30 .. 150 Hz
+# @subharm_freq_high_hz=130       # 60 .. 300 Hz
+
+# ---------------------------------------------------------------------------
+# D. SUBSONIC PROTECTION + TRANSIENT + DYNAMIC BASS
+# ---------------------------------------------------------------------------
+# @subsonic_enabled=1
+# @subsonic_hz=95                 # 20 .. 150 Hz
+# @subsonic_slope_db=24           # 12 atau 24 dB/oktaf
+#
+# @trans_enabled=1                # alias: transient_enabled
+# @trans_amount_db=1.9            # 0 .. 4 dB
+# @trans_crossover_hz=160         # 60 .. 400 Hz
+#
+# @dyn_bass_enabled=1
+# @dyn_bass_max_db=4.0            # 0 .. 6 dB
+# @dyn_bass_freq_hz=120           # 40 .. 250 Hz
+
+# ---------------------------------------------------------------------------
+# E. WARMTH, EXCITER, STEREO, AMBIENCE
+# ---------------------------------------------------------------------------
+# @warmth_enabled=1
+# @warmth_amount=0.05             # 0 .. 0.2
+# @exciter_enabled=1
+# @exciter_mix=0.15               # 0 .. 0.5
+# @exciter_hz=4500                # 2000 .. 12000 Hz
+#
+# @stereo_mode=stereo             # stereo atau mono
+# @width=1.4                      # 0 .. 2
+# @ambience_enabled=0
+# @ambience_mix=0.08              # 0 .. 0.3
+
+# ---------------------------------------------------------------------------
+# F. CROSSTALK CANCELLATION + ALL-PASS
+# ---------------------------------------------------------------------------
+# @xtc_enabled=0
+# @xtc_delay_us=150               # 50 .. 500 mikrodetik
+# @xtc_gain=0.35                  # 0 .. 1
+# @xtc_hp_hz=250                  # 100 .. 2000 Hz
+#
+# @allpass_enabled=0
+# @allpass_freq_hz=300,1200       # dua frekuensi, 30 .. 10000 Hz
+# @allpass_q=1.0,1.0              # dua Q, 0.2 .. 5
+
+# ---------------------------------------------------------------------------
+# G. DRC (kompresor 2 band) + AUTO LEVEL
+# ---------------------------------------------------------------------------
+# @drc_enabled=1
+# @drc_crossover_hz=180           # 60 .. 600 Hz
+#
+# @drc_low_threshold_db=-14.0     # -40 .. 0 dB
+# @drc_low_ratio=4.0              # 1 .. 10
+# @drc_low_attack_ms=10.0         # 1 .. 100 ms
+# @drc_low_release_ms=100.0       # 20 .. 500 ms
+# @drc_low_knee_db=6.0            # 0 .. 24 dB
+#
+# @drc_high_threshold_db=-12.0
+# @drc_high_ratio=2.0
+# @drc_high_attack_ms=5.0
+# @drc_high_release_ms=150.0
+# @drc_high_knee_db=6.0
+#
+# @autolevel_enabled=0            # alias: agc_enabled
+# @autolevel_target_db=-18.0      # -36 .. -6 dBFS RMS
+# @autolevel_max_boost_db=6.0     # 0 .. 12 dB
+# @autolevel_max_cut_db=6.0       # 0 .. 12 dB
+
+# ---------------------------------------------------------------------------
+# H. LIMITER, VOCAL REMOVER, DE-ESSER, SOFT CLIPPER, FIR
+# ---------------------------------------------------------------------------
+# @limiter_enabled=1
+# @limiter_ceiling_db=-1.0        # -6 .. 0 dB
+# @limiter_release_ms=60.0        # 10 .. 300 ms
+# @soft_mute_db=-60.0             # -90 .. -30 dB
+#
+# @vocal_rem_enabled=0            # 1 = karaoke / reduksi vokal
+# @vocal_rem_amount=0.8           # 0 .. 1
+# @vocal_rem_low_hz=200           # 120 .. 350 Hz
+# @vocal_rem_high_hz=4500         # 3000 .. 8000 Hz
+#
+# @deesser_enabled=0
+# @deesser_freq_hz=6500           # 4500 .. 9000 Hz
+# @deesser_threshold_db=-18.0     # -30 .. 0 dB
+# @deesser_ratio=4.0              # 1 .. 8
+#
+# @softclip_enabled=0
+# @softclip_threshold_db=-1.5     # -6 .. 0 dB
+# @softclip_knee=0.5              # 0 .. 1
+#
+# @fir_on=0                       # alias: fir_enabled; koefisien FIR diupload
+#                                 # terpisah lewat /dsp (bukan dari file ini)
+
+# ---------------------------------------------------------------------------
+# I. EQ + BI-AMP (driver-agnostic)
+# ---------------------------------------------------------------------------
+# @eq_enabled=1
+# @eq_channel_mode=stereo         # stereo, mono, left, atau right
+# @eq_preamp_l=0.0                # -24 .. 0 dB (preamp EQ kiri)
+# @eq_preamp_r=0.0                # -24 .. 0 dB (preamp EQ kanan)
+# @eq_preamp_shared=0.0           # -24 .. 0 dB (preamp EQ shared)
+#
+# @biamp_on=0                     # 1 = mode bi-amp (tweeter + woofer)
+# @biamp_tweeter=left             # left atau right
+# @biamp_crossover_hz=2500        # 80 .. 5000 Hz
+# @biamp_slope_db=24              # 12, 24, atau 48 dB/oktaf (Linkwitz-Riley)
+# @biamp_left_delay_ms=0.0        # 0 .. 2.0 ms (1 ms = 34 cm)
+# @biamp_right_delay_ms=0.0       # 0 .. 2.0 ms
+# @biamp_left_invert=0            # 1 = polaritas output kiri dibalik
+# @biamp_right_invert=0           # 1 = polaritas output kanan dibalik
+# Catatan: biamp_on dan biamp_tweeter adalah alias import; export memakai
+# biamp_output_mode=mono|biamp dan nama yang sama untuk tweeter.
+
+# ---------------------------------------------------------------------------
+# J. LOUDNESS COMPENSATION (kontur ISO 226 saat volume dikecilkan)
+# ---------------------------------------------------------------------------
+# @loudness_enabled=0
+# @loudness_reference_db=0        # 0 .. 20 dB di bawah volume penuh

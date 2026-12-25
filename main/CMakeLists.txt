@@ -1,7 +1,7 @@
 # The receiver firmware: this speaker's audio path (audio/), the sender's
 # clock (network/), the glue the RTSP server and the web server call
 # (sound_engine.*, web_receiver.c) and start-up (main.c). The AirPlay 2
-# protocol, Wi-Fi, web server, settings, LED, logs and OTA are components in
+# protocol, Wi-Fi, web server, settings, logs and OTA are components in
 # ../components.
 set(SRC_FILES
     "main.c"
@@ -9,6 +9,7 @@ set(SRC_FILES
     "amp_control.c"
     "firmware_id.c"
     "device_reset.c"
+    "snapcast_client.c"
     "sound_engine.c"
     "web_receiver.c"
     "audio/audio_receiver.c"
@@ -54,15 +55,18 @@ idf_component_register(
         esp_event
         esp_timer
         esp_http_server
+        esp_http_client
+        esp_audio_codec
+        mdns
         app_update
         esp_app_format
         mbedtls
         esp_adc
         fdk_aac
         ap2_core
+        audio_dsp
         apple_clock
         helpers
-        led
         log_stream
         ota
         settings
@@ -72,11 +76,15 @@ idf_component_register(
 
 # Embed the UI into the OTA application image. File changes automatically
 # regenerate the embedded data; no separate filesystem upload is needed.
-foreach(page index logs speedtest eq)
+foreach(page index logs dsp)
     target_add_binary_data(${COMPONENT_LIB}
         "${CMAKE_CURRENT_SOURCE_DIR}/../data/www/${page}.html" BINARY
         RENAME_TO "web_${page}_html")
 endforeach()
+# The speaker EQ / crossover / loudness controls run inside the DSP page.
+target_add_binary_data(${COMPONENT_LIB}
+    "${CMAKE_CURRENT_SOURCE_DIR}/../data/www/eq.js" BINARY
+    RENAME_TO "web_eq_js")
 
 # The RTSP server (ap2_core) and the web server call the audio engine, the
 # clock, the amplifier, the identity and the pages of this component: give

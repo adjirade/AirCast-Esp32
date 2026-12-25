@@ -1,14 +1,15 @@
 #include "device_reset.h"
+#include "snapcast_client.h"
 #include "audio_receiver.h"
 #include "audio_diag.h"
 #include "amp_control.h"
 #include "audio_eq.h"
 #include "audio_loudness.h"
+#include "audio_dsp.h"
 #include "ap2_hap.h"
 #include "ap2_pairings.h"
 #include "apple_clock.h"
 #include "log_stream.h"
-#include "led.h"
 #include "mdns_airplay.h"
 #include "nvs_flash.h"
 #include "rtsp_server.h"
@@ -69,6 +70,7 @@ void app_main(void) {
   ESP_ERROR_CHECK(e);
   ESP_ERROR_CHECK(settings_init());
   ESP_ERROR_CHECK(audio_eq_init());
+  ESP_ERROR_CHECK(audio_dsp_init());
   (void)audio_loudness_init();
   ESP_ERROR_CHECK(log_stream_init());
 
@@ -99,7 +101,6 @@ void app_main(void) {
     device_reset_mark_ready();
     return; /* no AirPlay service may write while recovering bad stored keys */
   }
-  led_init();
 
   if (provisioning_only) {
     /* First-time setup needs Wi-Fi scan headroom, not a dormant 6 MiB audio
@@ -116,6 +117,7 @@ void app_main(void) {
     ap2_pairings_set_changed_cb(homekit_changed);
 #endif
     ESP_ERROR_CHECK(rtsp_server_start());
+    (void)snapcast_client_init();
     esp_err_t buttons_err = playback_buttons_init();
     if (buttons_err != ESP_OK) {
       ESP_LOGW(TAG, "Playback buttons unavailable: %s", esp_err_to_name(buttons_err));

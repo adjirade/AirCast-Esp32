@@ -13,7 +13,6 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
-#include "led.h"
 #if CONFIG_AIRPLAY_I2S_KEEP_RUNNING
 #include "audio_fade.h"
 #include "audio_receiver.h" /* AUDIO_PIPELINE_RATE_HZ */
@@ -499,9 +498,6 @@ esp_err_t audio_playout_write_tagged(const audio_out_sample_t *stereo,
 
 
   if (err == ESP_OK && written == bytes && !audio_playout_has_fault()) {
-    /* RGB/VU is fed from the final I2S submission path. When disabled
-     * in menuconfig this compiles to a no-op. */
-    led_audio_feed(stereo, frames);
     live_dither_step();
     return ESP_OK;
   }

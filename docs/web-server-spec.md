@@ -17,7 +17,7 @@ Sources: **[black box]** the current web server run on a computer against
 a fake HTTP server and fakes of the firmware, recording every call and
 response; **[board]** `curl` against a running Gateway (v4.5.61,
 2026-11-07); **[pages]** the browser pages that call these APIs
-(`data/www/index.html`, `speedtest.html`); **[callers]** the code that
+(`data/www/index.html`); **[callers]** the code that
 calls the helpers; **[ESP-IDF]** ESP-IDF v6.1 (`esp_http_server`).
 Rules marked "decided" were chosen where the current behaviour was a flaw
 or is not seen.
@@ -46,7 +46,6 @@ binary data; their symbols are:
 |---|---|
 | `/` | `_binary_web_index_html_start`, `_binary_web_index_html_end` |
 | `/logs` | `_binary_web_logs_html_start`, `_binary_web_logs_html_end` |
-| `/speedtest` | `_binary_web_speedtest_html_start`, `_binary_web_speedtest_html_end` |
 
 (`extern const uint8_t x[] asm("…")`.) The rules that need no ESP-IDF (the
 JSON answers, the Basic auth check, the download sizes, the reset reason
@@ -78,7 +77,6 @@ component; this component ships no `Kconfig`.
 |---|---|---|
 | GET `/` | — | page `index` |
 | GET `/logs` | — | page `logs` |
-| GET `/speedtest` | — | page `speedtest` |
 | GET `/favicon.ico` | — | `204 No Content`, no body |
 | GET `/api/system/info` | — | JSON, below |
 | GET `/api/wifi/scan` | — | JSON, below |
@@ -86,9 +84,6 @@ component; this component ships no `Kconfig`.
 | POST `/api/device/name` | yes | JSON, below |
 | POST `/api/system/restart` | yes | text, restarts |
 | POST `/api/ota/update` | yes | text, below; restarts |
-| GET `/api/speedtest/ping` | — | `ok` |
-| GET `/api/speedtest/download` | — | bytes, below |
-| POST `/api/speedtest/upload` | — | `received=<n>` |
 | GET `/hotspot-detect.html`, `/library/test/success.html`, `/generate_204`, `/connecttest.txt` | — | captive redirect |
 
 [black box, board] "Admin": the handler first calls `web_admin_ok()`; on

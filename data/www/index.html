@@ -1,75 +1,362 @@
-<!DOCTYPE html><html><head>
-<meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
-<title>ESP32 AirPlay Receiver</title>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AirPlay Speaker</title>
 <style>
-*{box-sizing:border-box;margin:0;padding:0}body{font-family:-apple-system,system-ui,sans-serif;background:linear-gradient(135deg,#1a1a2e 0%,#16213e 100%);min-height:100vh;padding:20px;color:#fff}.wrap{max-width:480px;margin:0 auto}.header{text-align:center;padding:30px 0}.header h1{font-size:28px;font-weight:600;margin-bottom:8px}.header p{color:#888;font-size:14px}.status-bar{background:#0f3460;border-radius:12px;padding:16px;margin-bottom:20px;text-align:center}.status-bar.ok{background:#1b4332}.status-bar.err{background:#5c1a1a}.card{background:rgba(255,255,255,.05);backdrop-filter:blur(10px);border-radius:16px;padding:20px;margin-bottom:16px;border:1px solid rgba(255,255,255,.1)}.card h2{font-size:16px;font-weight:600;margin-bottom:16px;color:#8b7bff}.form-group{margin-bottom:14px}.form-group label{display:block;font-size:12px;color:#888;margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px}input[type=text],input[type=password]{width:100%;padding:12px 14px;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.1);border-radius:8px;color:#fff;font-size:14px}input:focus{outline:none;border-color:#8b7bff}.btn{display:inline-block;padding:12px 20px;border:none;border-radius:8px;font-size:14px;font-weight:500;cursor:pointer;transition:all .2s;text-decoration:none}.btn-primary{background:#8b7bff;color:#fff}.btn-secondary{background:rgba(255,255,255,.1);color:#fff}.btn-danger{background:#dc3545;color:#fff}.btn-block{width:100%;margin-top:10px}.btn:disabled{opacity:.5;cursor:not-allowed}.wifi-list{max-height:180px;overflow-y:auto;margin:12px 0;border-radius:8px}.wifi-item{padding:12px;background:rgba(0,0,0,.2);margin-bottom:4px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;align-items:center}.wifi-item:hover{background:rgba(139,123,255,.2)}.wifi-item.sel{background:rgba(139,123,255,.3);border:1px solid #8b7bff}.wifi-item .ssid{font-weight:500}.wifi-item .rssi{font-size:12px;color:#888}.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.info-item{background:rgba(0,0,0,.2);padding:12px;border-radius:8px}.info-item label{font-size:11px;color:#888;display:block;margin-bottom:4px}.info-item span{font-size:14px;font-weight:500}.msg{padding:10px;border-radius:6px;margin-top:10px;font-size:13px}.msg.ok{background:rgba(27,67,50,.5)}.msg.err{background:rgba(92,26,26,.5)}.msg.info{background:rgba(15,52,96,.5)}.file-row{display:flex;gap:10px;align-items:center}.file-name{flex:1;font-size:13px;color:#888}.actions{display:flex;gap:10px;margin-top:10px}
-</style><style>/* theme */:root{--bg:#000;--panel:#0f0f10;--panel2:#17171a;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.16);--text:#f4f4f5;--muted:#8d8d93;--accent:#8b7bff;--glow:linear-gradient(90deg,#3b5bff,#8b5cff 50%,#ff3d7f)}body{font-family:-apple-system,'SF Pro Display','Helvetica Neue',system-ui,sans-serif;-webkit-font-smoothing:antialiased;background:var(--bg) radial-gradient(1200px 500px at 50% -200px,rgba(110,90,255,.16),transparent 70%) no-repeat;color:var(--text)}a{color:var(--accent)}.header h1,h1{font-weight:300;letter-spacing:.5px}.header::after{content:'';display:block;width:56px;height:3px;margin:14px auto 0;border-radius:2px;background:var(--glow)}.header p,.hint,.sub{color:var(--muted)}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;backdrop-filter:none}.card h2{color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:1.6px}.btn{border-radius:999px;font-weight:600;letter-spacing:.3px;font-family:inherit}.btn-primary,.btn:not(.btn-secondary):not(.btn-danger):not(.sec){background:#fff;color:#000}.btn-primary:hover,.btn:not(.btn-secondary):not(.btn-danger):not(.sec):hover{background:#dcdcdc}.btn-secondary,.btn.sec{background:transparent;color:var(--text);border:1px solid var(--line2)}.btn-secondary:hover,.btn.sec:hover{border-color:#fff}.btn-danger{background:transparent;color:#ff8a80;border:1px solid rgba(255,69,58,.5)}input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select{background:#0a0a0b;border:1px solid var(--line2);border-radius:10px;color:var(--text);font-family:inherit}input:focus,select:focus{border-color:var(--accent)}input[type=checkbox],input[type=range]{accent-color:var(--accent)}.msg.ok{background:rgba(48,209,88,.12);color:#7ee2a0}.msg.err{background:rgba(255,69,58,.14);color:#ff8a80}.msg.info{background:rgba(139,123,255,.12);color:#c4b2ff}.status-bar{background:var(--panel2);border:1px solid var(--line);border-radius:14px}.status-bar.ok{background:rgba(48,209,88,.10);border-color:rgba(48,209,88,.35);color:#7ee2a0}.status-bar.err{background:rgba(255,69,58,.12);border-color:rgba(255,69,58,.4);color:#ff8a80}.info-item{background:var(--panel2);border-radius:10px}.info-item label{color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-size:10px}.wifi-item{background:var(--panel2)}@media(min-width:760px){.wrap{max-width:1100px;columns:340px 3;column-gap:16px}.wrap>.header,.wrap>.status-bar{column-span:all}.wrap>.card{break-inside:avoid;display:inline-block;width:100%}}</style></head><body><div class='wrap'>
-<div class='header'><h1>ESP32 AirPlay Receiver</h1><p>Configuration & Diagnostics</p></div>
-<div id='status-bar' class='status-bar'>Loading...</div>
-<div class='card'><h2>Playback</h2><div style='display:flex;gap:8px;flex-wrap:wrap'><button class='btn btn-secondary remote-btn' onclick="sendRemote('previous')">Previous</button><button class='btn btn-primary remote-btn' onclick="sendRemote('toggle')">Play/Pause</button><button class='btn btn-secondary remote-btn' onclick="sendRemote('next')">Next</button><button class='btn btn-secondary remote-btn' onclick="sendRemote('volume_down')">Volume −</button><button class='btn btn-secondary remote-btn' onclick="sendRemote('volume_up')">Volume +</button></div><p id='remote-status' style='color:#999;font-size:13px;margin-top:12px'>Start AirPlay from your phone.</p></div>
-<div class='card'><h2>WiFi Network</h2><button class='btn btn-secondary' onclick='scanWiFi()'>Scan Networks</button><div id='wifi-list' class='wifi-list'></div><div class='form-group'><label>Network Name (SSID)</label><input type='text' id='wifi-ssid' placeholder='Enter or select network'></div><div class='form-group'><label>Password</label><input type='password' id='wifi-pass' placeholder='Enter password'></div><button class='btn btn-primary btn-block' onclick='saveWiFi()'>Connect to WiFi</button><div id='wifi-msg'></div></div>
-<div class='card'><h2>Device Settings</h2><div class='form-group'><label>AirPlay Device Name</label><input type='text' id='dev-name' placeholder='ESP32 AirPlay'></div><button class='btn btn-primary' onclick='saveName()'>Save Name</button><div id='name-msg'></div></div>
-<div class='card'><h2>Output Latency</h2><p style='color:#888;font-size:13px;margin-bottom:12px'>Delay of the hardware after the ESP (DAC, DSP). The ESP plays this much earlier so multiroom stays in sync. Typical: PCM5102A 0.45 ms; DSP with FIR = half the filter length.</p><div class='form-group'><label>Latency (ms)</label><input type='number' id='lat-ms' step='0.01' min='-100' max='150'></div><button class='btn btn-primary' onclick='saveLat()'>Save</button> <button class='btn btn-secondary' onclick='resetLat()'>Default</button><div id='lat-meas' style='display:none;margin-top:14px'><p style='color:#888;font-size:13px;margin-bottom:8px' id='lat-meas-hint'></p><div class='toggle' style='margin-bottom:10px'><input type='checkbox' id='lat-aud' checked><label for='lat-aud'> Audible (switch the amplifier on during the test)</label></div><button class='btn btn-secondary btn-block' id='lat-btn' onclick='measureLat()'>Measure (wired loopback)</button></div><div id='lat-msg'></div></div>
-<div class='card'><h2>Firmware Update</h2><p style="margin-bottom:12px;color:#999;font-size:13px">The firmware .bin includes the web interface. Both update together.</p><div class='file-row'><input type='file' id='fw-file' accept='.bin' style='display:none'><button class='btn btn-secondary' onclick='document.getElementById("fw-file").click()'>Choose File</button><span class='file-name' id='fw-name'>No file selected</span></div><button class='btn btn-primary btn-block' id='ota-btn' onclick='startOTA()' disabled>Upload Firmware</button><div id='ota-msg'></div></div>
-<div class='card'><h2>System</h2><div class='info-grid'><div class='info-item'><label>IP Address</label><span id='info-ip'>-</span></div><div class='info-item'><label>MAC Address</label><span id='info-mac'>-</span></div><div class='info-item'><label>Device Name</label><span id='info-name'>-</span></div><div class='info-item'><label>Free Memory</label><span id='info-heap'>-</span></div><div class='info-item'><label>Firmware</label><span id='info-fw'>-</span></div><div class='info-item'><label>Uptime</label><span id='info-uptime'>-</span></div><div class='info-item'><label>Last reset</label><span id='info-reset'>-</span></div><div class='info-item'><label>WiFi SSID</label><span id='info-ssid'>-</span></div><div class='info-item'><label>WiFi RSSI</label><span id='info-rssi'>-</span></div><div class='info-item'><label>WiFi Channel</label><span id='info-chan'>-</span></div><div class='info-item'><label>WiFi PHY</label><span id='info-phy'>-</span></div><div class='info-item' style='grid-column:1/-1'><label>WiFi BSSID</label><span id='info-bssid'>-</span></div></div><div class='actions'><button class='btn btn-danger' onclick='restart()'>Restart Device</button></div></div>
-<div class='card'><h2>Reset</h2>
-<p style='color:#999;font-size:13px;margin-bottom:10px'>Forget HomeKit pairing to add the speaker to a home again. Wi-Fi, speaker name and audio settings are kept.</p>
-<button class='btn btn-secondary btn-block' id='reset-homekit-btn' onclick="resetDevice('homekit')">Reset HomeKit</button>
-<p style='color:#999;font-size:13px;margin-top:18px'>Erase all saved data, including HomeKit pairing, Wi-Fi networks, speaker name, EQ, loudness, volume and output latency. The speaker restarts for initial Wi-Fi setup.</p>
-<button class='btn btn-danger btn-block' id='reset-factory-btn' onclick="resetDevice('factory')">Factory Reset</button>
-<div id='reset-msg' role='status' aria-live='polite'></div>
+:root{
+  --bg:#f5f6f8;--card:#fff;--line:#e3e5ea;--text:#111418;--muted:#6b7280;
+  --accent:#0a84ff;--ok:#16a34a;--warn:#d97706;--err:#dc2626;--radius:14px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,'Segoe UI',sans-serif;padding:clamp(10px,3vw,24px);overflow-x:hidden}
+.wrap{max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:12px;min-width:0}
+@media(min-width:720px){.wrap{max-width:900px;display:grid;grid-template-columns:1fr 1fr;align-items:start}.wrap>header,.wrap>footer{grid-column:1/-1}.wrap>.card,.wrap>details{min-width:0}}
+header{display:flex;align-items:center;gap:10px;padding:4px 2px 0}
+header h1{font-size:17px;font-weight:650;letter-spacing:-.2px;margin-right:auto}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:999px;padding:4px 10px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.dot.ok{background:var(--ok)}.dot.err{background:var(--err)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;min-width:0}
+.card h2{font-size:11px;letter-spacing:.9px;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:10px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0}
+.row>input{min-width:0}
+label{font-size:12px;color:var(--muted);display:block;margin:10px 0 4px}
+input[type=text],input[type=password],input[type=number]{
+  width:100%;padding:11px 12px;font:inherit;font-size:16px;background:#fafbfc;
+  border:1px solid var(--line);border-radius:10px;color:var(--text)
+}
+input:focus,select:focus{outline:none;border-color:var(--accent);background:#fff}
+button{font:inherit;font-size:14px;font-weight:600;min-height:42px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--text);cursor:pointer}
+button:hover{border-color:#c9ccd4}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{filter:brightness(1.06)}
+button.ghost{background:transparent}
+button.danger{color:var(--err);border-color:#f3c9c9}
+button:disabled{opacity:.45;cursor:not-allowed}
+.btn-block{width:100%;margin-top:12px}
+.list{max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-top:10px}
+.list:empty{display:none}
+.item{display:flex;justify-content:space-between;padding:9px 12px;font-size:13px;cursor:pointer;border-bottom:1px solid #f0f1f4}
+.item:last-child{border-bottom:0}
+.item:hover{background:#f2f7ff}
+.item.sel{background:#e8f2ff}
+.item b{font-weight:600}
+.item span{color:var(--muted);font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2px 14px;min-width:0}
+.kv{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #f2f3f6;font-size:13px;min-width:0;overflow:hidden}
+.kv:last-child{border-bottom:0}
+.kv span{color:var(--muted);flex:0 0 auto}
+.kv b{font-weight:600;font-variant-numeric:tabular-nums;text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+a.link{color:var(--accent);text-decoration:none;font-weight:600}
+a.link:hover{text-decoration:underline}
+.msg{font-size:13px;padding:8px 10px;border-radius:8px;margin-top:10px}
+.msg:empty{display:none}
+.msg.ok{background:#e8f7ee;color:#15803d}
+.msg.err{background:#fdecec;color:#b91c1c}
+.msg.info{background:#eaf3ff;color:#1d4ed8}
+details{border:1px solid var(--line);border-radius:var(--radius);background:var(--card)}
+details>summary{padding:12px 14px;font-size:13px;font-weight:600;cursor:pointer;color:var(--muted);list-style:none;display:flex;justify-content:space-between}
+details>summary::-webkit-details-marker{display:none}
+details>summary::after{content:'+';font-weight:700}
+details[open]>summary::after{content:'−'}
+details[open]>summary{border-bottom:1px solid var(--line)}
+details .body{padding:14px}
+.hint{font-size:12px;color:var(--muted);margin-top:6px}
+.file{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.nav{display:flex;flex-direction:column;gap:8px}
+.nav a{display:flex;align-items:center;justify-content:space-between;text-decoration:none;color:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font-weight:600;font-size:14px}
+.nav a:hover{background:#f2f7ff;border-color:#cfe3ff}
+.nav a small{font-weight:500;color:var(--muted);font-size:12px}
+.nav a span{color:var(--muted);font-size:16px}
+footer{text-align:center;font-size:11px;color:var(--muted);padding:6px 0 14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1 id="title">AirPlay Speaker</h1>
+    <span class="pill"><i class="dot" id="dot"></i><span id="state">Connecting</span></span>
+  </header>
+
+  <div class="card">
+    <h2>Speaker</h2>
+    <label for="dev-name">AirPlay name</label>
+    <div class="row">
+      <input type="text" id="dev-name" placeholder="AirPlay Speaker" style="flex:1;min-width:160px">
+      <button class="primary" onclick="saveName()">Save</button>
+    </div>
+    <div class="msg" id="name-msg"></div>
+    <div class="hint">Restart the speaker after changing the name.</div>
+  </div>
+
+  <div class="card">
+    <h2>Wi-Fi</h2>
+    <div class="kv"><span>Network</span><b id="info-ssid">–</b></div>
+    <div class="kv"><span>Signal</span><b id="info-rssi">–</b></div>
+    <div class="row" style="margin-top:10px">
+      <button class="ghost" onclick="scanWiFi()">Scan</button>
+      <span class="hint" style="margin:0">AirPlay pauses while scanning.</span>
+    </div>
+    <div class="list" id="wifi-list"></div>
+    <label for="wifi-ssid">Network name</label>
+    <input type="text" id="wifi-ssid" placeholder="SSID" autocomplete="off">
+    <label for="wifi-pass">Password</label>
+    <input type="password" id="wifi-pass" placeholder="Password">
+    <button class="primary btn-block" onclick="saveWiFi()">Connect</button>
+    <div class="msg" id="wifi-msg"></div>
+  </div>
+
+  <div class="card">
+    <h2>Audio</h2>
+    <div class="nav">
+      <a href="/dsp">DSP, EQ, crossover &amp; loudness <span>→</span></a>
+      <a href="/logs">Live logs <span>→</span></a>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Snapcast</h2>
+    <div class="kv"><span>Status</span><b id="snap-state">–</b></div>
+    <div class="kv"><span>Server</span><b id="snap-server">–</b></div>
+    <div class="kv"><span>Stream</span><b id="snap-codec">–</b></div>
+    <div class="kv"><span>Clock sync</span><b id="snap-diff">–</b></div>
+    <label for="snap-host">Server IP (empty = auto-discover on LAN)</label>
+    <div class="row">
+      <input type="text" id="snap-host" placeholder="192.168.1.12" style="flex:1;min-width:160px" autocomplete="off">
+      <button class="primary" onclick="saveSnap()">Save</button>
+    </div>
+    <div class="msg" id="snap-msg"></div>
+    <div class="hint">Snapcast pauses while AirPlay plays. Use server codec pcm or flac.</div>
+  </div>
+
+  <div class="card">
+    <h2>System</h2>
+    <div class="grid">
+      <div class="kv"><span>IP</span><b id="info-ip">–</b></div>
+      <div class="kv"><span>MAC</span><b id="info-mac">–</b></div>
+      <div class="kv"><span>Heap</span><b id="info-heap">–</b></div>
+      <div class="kv"><span>Channel</span><b id="info-chan">–</b></div>
+      <div class="kv"><span>Uptime</span><b id="info-uptime">–</b></div>
+      <div class="kv"><span>Firmware</span><b id="info-fw">–</b></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="ghost" onclick="restart()">Restart</button>
+    </div>
+  </div>
+
+  <details>
+    <summary>Advanced</summary>
+    <div class="body">
+      <h2>Output latency</h2>
+      <p class="hint" style="margin-top:0">Delay of the hardware after the ESP (DAC, DSP). The ESP plays this much earlier so multiroom stays in sync.</p>
+      <label for="lat-ms">Latency (ms)</label>
+      <div class="row">
+        <input type="number" id="lat-ms" step="0.01" min="-100" max="150" style="flex:1;min-width:110px">
+        <button class="primary" onclick="saveLat()">Save</button>
+        <button class="ghost" onclick="resetLat()">Default</button>
+      </div>
+      <div id="lat-meas" style="display:none;margin-top:10px">
+        <p class="hint" id="lat-meas-hint"></p>
+        <div class="row"><input type="checkbox" id="lat-aud" checked><label for="lat-aud" style="margin:0">Audible (amplifier on)</label></div>
+        <button class="ghost btn-block" id="lat-btn" onclick="measureLat()">Measure (wired loopback)</button>
+      </div>
+      <div class="msg" id="lat-msg"></div>
+
+      <h2 style="margin-top:18px">Firmware update</h2>
+      <div class="row">
+        <input type="file" id="fw-file" accept=".bin" style="display:none">
+        <button class="ghost" onclick="document.getElementById('fw-file').click()">Choose file</button>
+        <span class="file" id="fw-name">No file selected</span>
+      </div>
+      <button class="primary btn-block" id="ota-btn" onclick="startOTA()" disabled>Upload firmware</button>
+      <div class="msg" id="ota-msg"></div>
+
+      <h2 style="margin-top:18px">Reset</h2>
+      <button class="ghost btn-block" id="reset-homekit-btn" onclick="resetDevice('homekit')">Forget HomeKit pairing</button>
+      <button class="danger btn-block" id="reset-factory-btn" onclick="resetDevice('factory')">Factory reset</button>
+      <div class="msg" id="reset-msg"></div>
+    </div>
+  </details>
+
+  <footer>ESP32 AirPlay Receiver · <span id="info-fw2">–</span></footer>
 </div>
-<div class='card'><h2>Audio EQ</h2><p style='color:#888;font-size:13px;margin-bottom:12px'>Speaker wiring, channel selection, crossover, EQ and loudness.</p><a href='/eq' class='btn btn-primary'>Open Audio EQ</a></div>
-<div class='card'><h2>System Logs</h2><p style='color:#888;font-size:13px;margin-bottom:12px'>Live ESP log output via WebSocket</p><a href='/logs' class='btn btn-primary'>Open Log Viewer</a></div>
-<div class='card'><h2>WiFi Speedtest</h2><p style='color:#888;font-size:13px;margin-bottom:12px'>Measure latency and throughput to this device</p><a href='/speedtest' class='btn btn-primary'>Open Speedtest</a></div>
-</div><script>
-function msg(id,txt,type){var e=document.getElementById(id);if(e){e.innerHTML='<div class="msg '+type+'">'+txt+'</div>';setTimeout(function(){e.innerHTML='';},4000);}}
-function remoteText(text){document.getElementById('remote-status').textContent=text;}
-async function sendRemote(command){
- /* The receiver queues commands and the sender does not reply: send and go on. */
- remoteText('Sending...');
- try{
-  const response=await fetch('/api/audio/remote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command:command})});
-  if(!response.ok)throw new Error(await response.text());
-  remoteText('Command sent.');
- }catch(error){remoteText(error.message);}
+
+<script>
+async function loadSnap(){
+  try{
+    var r=await fetch('/api/snapcast'),d=await r.json();if(!d.success)return;
+    var set=function(id,v){var e=document.getElementById(id);if(e)e.textContent=(v===0||v)?v:'–';};
+    set('snap-state',d.state);set('snap-server',d.server||d.host||'auto');
+    set('snap-codec',d.codec?(d.codec+' '+(d.sample_rate||'')+' Hz'+(d.channels?' / '+d.channels+' ch':'')):'–');
+    set('snap-diff',d.synced?'synced':'not synced');
+    var e=document.getElementById('snap-host');if(e&&document.activeElement!==e)e.value=d.host||'';
+  }catch(e){}
 }
-async function scanWiFi(){var l=document.getElementById('wifi-list');l.innerHTML='<div class="msg info">Scanning...</div>';try{var r=await fetch('/api/wifi/scan');var d=await r.json();if(d.success&&d.networks.length){l.innerHTML='';d.networks.forEach(function(n){var i=document.createElement('div');i.className='wifi-item';i.innerHTML='<span class="ssid">'+n.ssid+'</span><span class="rssi">'+n.rssi+' dBm</span>';i.onclick=function(){document.querySelectorAll('.wifi-item').forEach(x=>x.classList.remove('sel'));i.classList.add('sel');document.getElementById('wifi-ssid').value=n.ssid;};l.appendChild(i);});}else l.innerHTML='<div class="msg info">No networks found</div>';}catch(e){l.innerHTML='<div class="msg err">Scan failed</div>';}}
-async function saveWiFi(){var s=document.getElementById('wifi-ssid').value.trim(),p=document.getElementById('wifi-pass').value;if(!s){msg('wifi-msg','Enter network name','err');return;}try{var r=await fetch('/api/wifi/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid:s,password:p})});var d=await r.json();if(d.success)msg('wifi-msg','Saved! Restarting...','ok');else msg('wifi-msg',d.error,'err');}catch(e){msg('wifi-msg','Error','err');}}
-async function saveName(){var n=document.getElementById('dev-name').value.trim();if(!n){msg('name-msg','Enter a name','err');return;}try{var r=await fetch('/api/device/name',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:n})});var d=await r.json();if(d.success){msg('name-msg','Saved! Restart to apply.','ok');loadInfo();}else msg('name-msg',d.error,'err');}catch(e){msg('name-msg','Error','err');}}
-async function startOTA(){var f=document.getElementById('fw-file').files[0];if(!f)return;document.getElementById('ota-btn').disabled=true;msg('ota-msg','Uploading...','info');try{var r=await fetch('/api/ota/update',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f});if(!r.ok)throw new Error((await r.text())||('HTTP '+r.status));msg('ota-msg','Firmware and web interface updated. Rebooting...','ok');}catch(e){msg('ota-msg','Update not confirmed. Reload the page and check the firmware version.','err');document.getElementById('ota-btn').disabled=false;}}
-async function restart(){if(!confirm('Restart the device?'))return;try{await fetch('/api/system/restart',{method:'POST'});}catch(e){}}
+async function saveSnap(){
+  var h=document.getElementById('snap-host').value.trim();
+  try{
+    var r=await fetch('/api/snapcast',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({host:h})});
+    var d=await r.json();
+    if(d.success){msg('snap-msg',h?'Saved. Connecting…':'Saved. Auto-discover on.','ok');loadSnap();}
+    else msg('snap-msg',d.error||'Error','err');
+  }catch(e){msg('snap-msg','Error','err');}
+}
+
+function msg(id,text,type){var e=document.getElementById(id);if(!e)return;e.textContent=text;e.className='msg '+type;setTimeout(function(){if(e.textContent===text)e.textContent='';},5000);}
+function fmtUptime(s){if(s==null)return '–';var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return(d?d+'d ':'')+(d||h?h+'h ':'')+m+'m '+(s%60)+'s';}
+
+async function loadInfo(){
+  try{
+    var r=await fetch('/api/system/info'),d=await r.json();
+    if(!d.success)return;
+    var i=d.info,dot=document.getElementById('dot'),st=document.getElementById('state');
+    if(i.wifi_connected){dot.className='dot ok';st.textContent=i.ip||'Connected';}
+    else{dot.className='dot err';st.textContent='Setup AP';}
+    var set=function(id,v){var e=document.getElementById(id);if(e)e.textContent=(v===0||v)?v:'–';};
+    set('title',i.device_name);set('info-ip',i.ip);set('info-mac',i.mac);
+    set('info-heap',Math.round(i.free_heap/1024)+' KB');
+    set('info-chan',i.wifi_channel);set('info-uptime',fmtUptime(i.uptime_s));
+    set('info-fw',i.firmware_version);set('info-fw2',i.firmware_version);
+    set('info-ssid',i.wifi_ssid);
+    set('info-rssi',i.wifi_rssi!=null?i.wifi_rssi+' dBm':'–');
+    document.getElementById('dev-name').placeholder=i.device_name||'AirPlay Speaker';
+  }catch(e){}
+}
+
+async function scanWiFi(){
+  var l=document.getElementById('wifi-list');l.innerHTML='<div class="item">Scanning…</div>';
+  try{
+    var r=await fetch('/api/wifi/scan'),d=await r.json();
+    if(!(d.success&&d.networks.length)){l.innerHTML='<div class="item">No networks found</div>';return;}
+    l.innerHTML='';
+    d.networks.forEach(function(n){
+      var i=document.createElement('div');i.className='item';
+      i.innerHTML='<b></b><span></span>';
+      i.querySelector('b').textContent=n.ssid;
+      i.querySelector('span').textContent=n.rssi+' dBm';
+      i.onclick=function(){
+        [].forEach.call(l.children,function(x){x.classList.remove('sel');});
+        i.classList.add('sel');
+        document.getElementById('wifi-ssid').value=n.ssid;
+        document.getElementById('wifi-pass').focus();
+      };
+      l.appendChild(i);
+    });
+  }catch(e){l.innerHTML='<div class="item">Scan failed</div>';}
+}
+
+async function saveWiFi(){
+  var s=document.getElementById('wifi-ssid').value.trim(),p=document.getElementById('wifi-pass').value;
+  if(!s){msg('wifi-msg','Enter a network name','err');return;}
+  try{
+    var r=await fetch('/api/wifi/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid:s,password:p})});
+    var d=await r.json();
+    if(d.success)msg('wifi-msg','Saved. Restarting…','ok');else msg('wifi-msg',d.error||'Error','err');
+  }catch(e){msg('wifi-msg','Error','err');}
+}
+
+async function saveName(){
+  var n=document.getElementById('dev-name').value.trim();
+  if(!n){msg('name-msg','Enter a name','err');return;}
+  try{
+    var r=await fetch('/api/device/name',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:n})});
+    var d=await r.json();
+    if(d.success){msg('name-msg','Saved. Restart to apply.','ok');loadInfo();}
+    else msg('name-msg',d.error||'Error','err');
+  }catch(e){msg('name-msg','Error','err');}
+}
+
+async function restart(){if(!confirm('Restart the speaker?'))return;try{await fetch('/api/system/restart',{method:'POST'});}catch(e){}}
+
+async function startOTA(){
+  var f=document.getElementById('fw-file').files[0];if(!f)return;
+  var b=document.getElementById('ota-btn');b.disabled=true;
+  msg('ota-msg','Uploading…','info');
+  try{
+    var r=await fetch('/api/ota/update',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f});
+    if(!r.ok)throw new Error((await r.text())||('HTTP '+r.status));
+    msg('ota-msg','Firmware and web interface updated. Rebooting…','ok');
+  }catch(e){
+    msg('ota-msg','Update not confirmed. Reload and check the version.','err');
+    b.disabled=false;
+  }
+}
+
 var resetPending=false;
-function resetNotice(text,type){var box=document.getElementById('reset-msg');box.textContent=text;box.className='msg '+type;}
-function resetButtons(disabled){document.getElementById('reset-homekit-btn').disabled=disabled;document.getElementById('reset-factory-btn').disabled=disabled;}
+function resetButtons(d){document.getElementById('reset-homekit-btn').disabled=d;document.getElementById('reset-factory-btn').disabled=d;}
 async function resetDevice(mode){
- if(resetPending||(mode!=='homekit'&&mode!=='factory'))return;
- var factory=mode==='factory';
- if(factory){
-  if(prompt('Factory reset erases ALL saved data: HomeKit pairing, Wi-Fi, speaker name, EQ, loudness, volume and output latency. The speaker will restart for initial Wi-Fi setup. Type ERASE ALL to confirm:')!=='ERASE ALL')return;
- }else if(!confirm('Forget all HomeKit controllers and pairing keys, then restart? Wi-Fi, speaker name and audio settings are kept. Remove the old speaker from Apple Home before adding it again.'))return;
- resetPending=true;resetButtons(true);resetNotice('Resetting... AirPlay will stop. Please wait.','info');
- var restarting=false,responded=false;
- try{
-  var response=await fetch('/api/system/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:mode,confirm:factory?'ERASE ALL':'RESET HOMEKIT'})});
-  responded=true;
-  var text=await response.text(),data;
-  try{data=JSON.parse(text);}catch(error){throw new Error(response.ok?'Reset was not confirmed. Reload the page and check the speaker.':text||('HTTP '+response.status));}
-  restarting=data.restarting===true;
-  if(!response.ok||data.success!==true||!restarting)throw new Error(data.error||'Reset was not confirmed. Reload the page and check the speaker.');
-  resetNotice(factory?'Factory reset complete. Restarting... Reconnect to the speaker\'s setup Wi-Fi network to configure it again.':'HomeKit reset complete. Restarting... Remove the old speaker from Apple Home, then add it again.','ok');
- }catch(error){
-  resetNotice(!responded?'Reset was not confirmed. Reload the page and check whether the speaker restarted.':error.message,'err');
- }finally{
-  if(!restarting){resetPending=false;resetButtons(false);}
- }
+  if(resetPending||(mode!=='homekit'&&mode!=='factory'))return;
+  var factory=mode==='factory';
+  if(factory){
+    if(prompt('Factory reset erases ALL saved data (HomeKit pairing, Wi-Fi, name, audio settings). Type ERASE ALL to confirm:')!=='ERASE ALL')return;
+  }else if(!confirm('Forget all HomeKit controllers and pairing keys, then restart?'))return;
+  resetPending=true;resetButtons(true);
+  msg('reset-msg','Resetting… AirPlay will stop.','info');
+  var restarting=false,responded=false;
+  try{
+    var response=await fetch('/api/system/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:mode,confirm:factory?'ERASE ALL':'RESET HOMEKIT'})});
+    responded=true;
+    var text=await response.text(),data;
+    try{data=JSON.parse(text);}catch(e){throw new Error(response.ok?'Not confirmed. Reload and check the speaker.':text||('HTTP '+response.status));}
+    restarting=data.restarting===true;
+    if(!response.ok||data.success!==true||!restarting)throw new Error(data.error||'Reset was not confirmed.');
+    msg('reset-msg',factory?'Factory reset complete. Restarting…':'HomeKit reset complete. Restarting…','ok');
+  }catch(e){
+    msg('reset-msg',!responded?'Not confirmed. Check whether the speaker restarted.':e.message,'err');
+  }finally{
+    if(!restarting){resetPending=false;resetButtons(false);}
+  }
 }
-function fmtUptime(s){if(s==null)return '-';var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return(d?d+'d ':'')+(d||h?h+'h ':'')+m+'m '+(s%60)+'s';}
-async function loadInfo(){try{var r=await fetch('/api/system/info');var d=await r.json();if(!d.success)return;var i=d.info,b=document.getElementById('status-bar');if(i.wifi_connected){b.className='status-bar ok';b.innerHTML='WiFi: '+i.ip;}else{b.className='status-bar err';b.innerHTML='Not connected - Configure WiFi below';}document.getElementById('info-ip').textContent=i.ip||'-';document.getElementById('info-mac').textContent=i.mac||'-';document.getElementById('info-name').textContent=i.device_name||'-';document.getElementById('info-heap').textContent=Math.round(i.free_heap/1024)+' KB';document.getElementById('info-fw').textContent=i.firmware_version||'-';document.getElementById('info-uptime').textContent=fmtUptime(i.uptime_s);document.getElementById('info-reset').textContent=i.reset_reason||'-';document.getElementById('info-ssid').textContent=i.wifi_ssid||'-';document.getElementById('info-rssi').textContent=i.wifi_rssi!=null?i.wifi_rssi+' dBm':'-';document.getElementById('info-chan').textContent=i.wifi_channel||'-';document.getElementById('info-phy').textContent=i.wifi_phy||'-';document.getElementById('info-bssid').textContent=i.wifi_bssid||'-';document.getElementById('dev-name').placeholder=i.device_name||'';}catch(e){}}
-function latShow(d){document.getElementById('lat-ms').value=(d.latency_us/1000).toFixed(2);var m=document.getElementById('lat-meas');if(d.measure_available){m.style.display='block';document.getElementById('lat-meas-hint').textContent='Wire from DAC/DSP line output to GPIO'+d.measure_gpio+' (1 uF + 47k, bias 100k/100k). AirPlay stops for a few seconds during the test (like the WiFi scan) and restarts by itself. Default: '+(d.default_us/1000).toFixed(2)+' ms.';}}
-async function loadLat(){try{var r=await fetch('/api/audio/latency');var d=await r.json();if(d.success)latShow(d);}catch(e){}}
-async function saveLat(){var v=parseFloat(document.getElementById('lat-ms').value);if(isNaN(v)){msg('lat-msg','Enter a number','err');return;}try{var r=await fetch('/api/audio/latency',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({latency_us:Math.round(v*1000)})});var d=await r.json();if(d.success){latShow(d);msg('lat-msg','Saved and applied','ok');}else msg('lat-msg',d.error||'Error','err');}catch(e){msg('lat-msg','Error','err');}}
-async function resetLat(){try{var r=await fetch('/api/audio/latency',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reset:true})});var d=await r.json();if(d.success){latShow(d);msg('lat-msg','Back to default','ok');}else msg('lat-msg',d.error||'Error','err');}catch(e){msg('lat-msg','Error','err');}}
-async function measureLat(){var b=document.getElementById('lat-btn');b.disabled=true;msg('lat-msg','Measuring... AirPlay is paused for a few seconds','info');try{var r=await fetch('/api/audio/latency/measure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audible:document.getElementById('lat-aud').checked})});var d=await r.json();latShow(d);if(d.success)msg('lat-msg','Measured '+(d.measured_us/1000).toFixed(3)+' ms (spread '+d.spread_us+' us, '+d.valid_bursts+'/'+d.bursts_total+' bursts'+(d.inverted?', polarity inverted':'')+') - saved','ok');else msg('lat-msg','Measurement failed: '+(d.error||'?')+(d.valid_bursts?(' ('+d.valid_bursts+'/'+d.bursts_total+' bursts)'):''),'err');}catch(e){msg('lat-msg','Error','err');}b.disabled=false;}
-window.onload=function(){loadLat();document.getElementById('fw-file').onchange=function(e){var f=e.target.files[0];document.getElementById('fw-name').textContent=f?f.name:'No file selected';document.getElementById('ota-btn').disabled=!f;};loadInfo();setInterval(loadInfo,30000);};
-</script></body></html>
+
+function latShow(d){
+  document.getElementById('lat-ms').value=(d.latency_us/1000).toFixed(2);
+  var m=document.getElementById('lat-meas');
+  if(d.measure_available){
+    m.style.display='block';
+    document.getElementById('lat-meas-hint').textContent='Wire from DAC line output to GPIO'+d.measure_gpio+' (1 uF + 47k, bias 100k/100k). Default: '+(d.default_us/1000).toFixed(2)+' ms.';
+  }
+}
+async function loadLat(){try{var r=await fetch('/api/audio/latency'),d=await r.json();if(d.success)latShow(d);}catch(e){}}
+async function saveLat(){
+  var v=parseFloat(document.getElementById('lat-ms').value);
+  if(isNaN(v)){msg('lat-msg','Enter a number','err');return;}
+  try{
+    var r=await fetch('/api/audio/latency',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({latency_us:Math.round(v*1000)})});
+    var d=await r.json();
+    if(d.success){latShow(d);msg('lat-msg','Saved and applied','ok');}else msg('lat-msg',d.error||'Error','err');
+  }catch(e){msg('lat-msg','Error','err');}
+}
+async function resetLat(){
+  try{
+    var r=await fetch('/api/audio/latency',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reset:true})});
+    var d=await r.json();
+    if(d.success){latShow(d);msg('lat-msg','Back to default','ok');}else msg('lat-msg',d.error||'Error','err');
+  }catch(e){msg('lat-msg','Error','err');}
+}
+async function measureLat(){
+  var b=document.getElementById('lat-btn');b.disabled=true;
+  msg('lat-msg','Measuring… AirPlay pauses for a few seconds','info');
+  try{
+    var r=await fetch('/api/audio/latency/measure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audible:document.getElementById('lat-aud').checked})});
+    var d=await r.json();latShow(d);
+    if(d.success)msg('lat-msg','Measured '+(d.measured_us/1000).toFixed(3)+' ms (spread '+d.spread_us+' us) – saved','ok');
+    else msg('lat-msg','Measurement failed: '+(d.error||'?'),'err');
+  }catch(e){msg('lat-msg','Error','err');}
+  b.disabled=false;
+}
+
+window.onload=function(){
+  loadInfo();setInterval(loadInfo,30000);loadLat();loadSnap();setInterval(loadSnap,2000);
+  var f=document.getElementById('fw-file');
+  f.onchange=function(e){
+    var file=e.target.files[0];
+    document.getElementById('fw-name').textContent=file?file.name:'No file selected';
+    document.getElementById('ota-btn').disabled=!file;
+  };
+};
+</script>
+</body>
+</html>

@@ -29,6 +29,12 @@ cJSON *web_rules_system_info_json(const web_rules_system_info_t *in) {
   ok = ok && cJSON_AddBoolToObject(info, "wifi_connected", in->wifi_connected);
   ok = ok && cJSON_AddStringToObject(info, "role", STR(in->role));
   ok = ok && cJSON_AddNumberToObject(info, "free_heap", in->free_heap);
+  ok = ok && cJSON_AddNumberToObject(info, "internal_free", in->internal_free);
+  ok = ok && cJSON_AddNumberToObject(info, "internal_largest", in->internal_largest);
+  ok = ok && cJSON_AddNumberToObject(info, "internal_min", in->internal_min);
+  ok = ok && cJSON_AddNumberToObject(info, "psram_free", in->psram_free);
+  ok = ok && cJSON_AddNumberToObject(info, "psram_largest", in->psram_largest);
+  ok = ok && cJSON_AddNumberToObject(info, "psram_min", in->psram_min);
   if (in->have_ap) {
     const uint8_t *b = in->wifi_bssid;
     char bssid[18];

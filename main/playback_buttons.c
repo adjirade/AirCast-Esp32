@@ -43,9 +43,6 @@ static const char *gpio_conflict(int pin) {
 #ifdef CONFIG_AIRPLAY_AMP_CONTROL
   if (pin == CONFIG_AIRPLAY_AMP_GPIO) return "amplifier";
 #endif
-#ifdef CONFIG_ENABLE_RGB_AUDIO_LED
-  if (pin == CONFIG_RGB_AUDIO_LED_GPIO) return "RGB LED";
-#endif
 #ifdef CONFIG_AIRPLAY_LATENCY_CAL
   if (pin == CONFIG_AIRPLAY_LATENCY_CAL_GPIO) return "latency ADC";
 #endif

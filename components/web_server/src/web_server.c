@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "esp_app_desc.h"
+#include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -41,17 +42,12 @@ extern const uint8_t index_html_start[] asm("_binary_web_index_html_start");
 extern const uint8_t index_html_end[] asm("_binary_web_index_html_end");
 extern const uint8_t logs_html_start[] asm("_binary_web_logs_html_start");
 extern const uint8_t logs_html_end[] asm("_binary_web_logs_html_end");
-extern const uint8_t speedtest_html_start[] asm(
-    "_binary_web_speedtest_html_start");
-extern const uint8_t speedtest_html_end[] asm("_binary_web_speedtest_html_end");
 
 #define WIFI_CONFIG_BODY_CAP 512
 #define DEVICE_NAME_BODY_CAP 256
 #define DEVICE_NAME_CAP 65
 #define REBOOT_DELAY_MS 500
 #define RESTART_DELAY_MS 200
-#define DOWNLOAD_CHUNK 2048
-#define UPLOAD_CHUNK 1024
 #define SETUP_URL "http://192.168.4.1/"
 
 static httpd_handle_t s_server;
@@ -70,10 +66,6 @@ static esp_err_t index_get(httpd_req_t *req) {
 
 static esp_err_t logs_get(httpd_req_t *req) {
   return web_serve_page(req, logs_html_start, logs_html_end);
-}
-
-static esp_err_t speedtest_page_get(httpd_req_t *req) {
-  return web_serve_page(req, speedtest_html_start, speedtest_html_end);
 }
 
 static esp_err_t favicon_get(httpd_req_t *req) {
@@ -116,6 +108,12 @@ static esp_err_t system_info_get(httpd_req_t *req) {
       .wifi_connected = wifi_is_connected(),
       .role = web_role_name(),
       .free_heap = esp_get_free_heap_size(),
+      .internal_free = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+      .internal_largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+      .internal_min = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+      .psram_free = heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+      .psram_largest = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),
+      .psram_min = heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM),
       .firmware_version = version,
       .firmware_build = build,
       .reset_reason = web_rules_reset_reason_name((int)esp_reset_reason()),
@@ -280,61 +278,6 @@ static esp_err_t device_name_post(httpd_req_t *req) {
   return ESP_OK;
 }
 
-/* ---- Speed test ---- */
-
-static esp_err_t speedtest_ping_get(httpd_req_t *req) {
-  httpd_resp_set_type(req, "text/plain");
-  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-  return httpd_resp_sendstr(req, "ok");
-}
-
-static uint32_t download_size(httpd_req_t *req) {
-  size_t len = httpd_req_get_url_query_len(req);
-  if (len == 0) {
-    return web_rules_download_size(NULL);
-  }
-  /* A value is never longer than the query: nothing is cut off. */
-  char *query = malloc(len + 1);
-  char *value = malloc(len + 1);
-  const char *found = NULL;
-  if (query != NULL && value != NULL &&
-      httpd_req_get_url_query_str(req, query, len + 1) == ESP_OK &&
-      httpd_query_key_value(query, "bytes", value, len + 1) == ESP_OK) {
-    found = value;
-  }
-  uint32_t size = web_rules_download_size(found);
-  free(query);
-  free(value);
-  return size;
-}
-
-static esp_err_t speedtest_download_get(httpd_req_t *req) {
-  static const char zeros[DOWNLOAD_CHUNK];
-  uint32_t left = download_size(req);
-  httpd_resp_set_type(req, "application/octet-stream");
-  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-  while (left > 0) {
-    uint32_t n = left < DOWNLOAD_CHUNK ? left : DOWNLOAD_CHUNK;
-    if (httpd_resp_send_chunk(req, zeros, (ssize_t)n) != ESP_OK) {
-      return ESP_FAIL;
-    }
-    left -= n;
-  }
-  return httpd_resp_send_chunk(req, NULL, 0) == ESP_OK ? ESP_OK : ESP_FAIL;
-}
-
-static esp_err_t speedtest_upload_post(httpd_req_t *req) {
-  char buf[UPLOAD_CHUNK];
-  size_t len = req->content_len;
-  if (web_recv_body(req, buf, sizeof(buf), len, false) != ESP_OK) {
-    return ESP_FAIL;
-  }
-  char answer[32];
-  snprintf(answer, sizeof(answer), "received=%lu", (unsigned long)len);
-  httpd_resp_set_type(req, "text/plain");
-  return httpd_resp_sendstr(req, answer);
-}
-
 /* ---- Captive portal ---- */
 
 static esp_err_t send_setup_redirect(httpd_req_t *req) {
@@ -362,7 +305,6 @@ static esp_err_t not_found(httpd_req_t *req, httpd_err_code_t error) {
 static const httpd_uri_t SHARED_HANDLERS[] = {
     {.uri = "/", .method = HTTP_GET, .handler = index_get},
     {.uri = "/logs", .method = HTTP_GET, .handler = logs_get},
-    {.uri = "/speedtest", .method = HTTP_GET, .handler = speedtest_page_get},
     {.uri = "/favicon.ico", .method = HTTP_GET, .handler = favicon_get},
     {.uri = "/api/system/info", .method = HTTP_GET, .handler = system_info_get},
     {.uri = "/api/wifi/scan", .method = HTTP_GET, .handler = wifi_scan_get},
@@ -372,15 +314,6 @@ static const httpd_uri_t SHARED_HANDLERS[] = {
      .method = HTTP_POST,
      .handler = system_restart_post},
     {.uri = "/api/ota/update", .method = HTTP_POST, .handler = ota_update_post},
-    {.uri = "/api/speedtest/ping",
-     .method = HTTP_GET,
-     .handler = speedtest_ping_get},
-    {.uri = "/api/speedtest/download",
-     .method = HTTP_GET,
-     .handler = speedtest_download_get},
-    {.uri = "/api/speedtest/upload",
-     .method = HTTP_POST,
-     .handler = speedtest_upload_post},
     {.uri = "/hotspot-detect.html", .method = HTTP_GET, .handler = captive_get},
     {.uri = "/library/test/success.html",
      .method = HTTP_GET,
@@ -397,7 +330,7 @@ esp_err_t web_server_start(uint16_t port) {
   config.server_port = port;
   config.task_priority = 3;
   config.stack_size = 8192; /* internal RAM (default): handlers write flash */
-  config.max_uri_handlers = 40;
+  config.max_uri_handlers = 64;
   config.lru_purge_enable = true;
 
   httpd_handle_t server = NULL;

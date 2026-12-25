@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <inttypes.h>
 #include <limits.h>
+#include <math.h>
 #include <netinet/in.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -17,6 +18,7 @@
 #include "audio_eq.h"
 #include "audio_fade.h"
 #include "audio_loudness.h"
+#include "audio_dsp.h"
 #include "audio_crypto.h"
 #include "audio_diag.h"
 #include "ap2_buffered_fifo.h"
@@ -318,6 +320,16 @@ static ap2_state_t s = {
     .state_mux = portMUX_INITIALIZER_UNLOCKED,
     .realtime_stage_idle = true,
 };
+
+/* ---- Local PCM source (Snapcast) ---- */
+#define LOCAL_RING_FRAMES (1u << 16) /* 65536 stereo frames, ~1.5 s at 44.1 kHz */
+static int16_t *s_local_ring;
+static volatile uint32_t s_local_w, s_local_r;
+static volatile bool s_local_requested;
+static volatile uint32_t s_local_rate = 44100U;
+static volatile uint32_t s_local_underflows;
+static volatile uint32_t s_local_target_frames;
+static volatile int32_t s_local_tune_ppm;
 
 /* Shairport Sync keeps FLUSHBUFFERED state alongside the connection and lets
  * the single buffered-audio processor apply it to the sequential packet
@@ -1063,6 +1075,55 @@ static void buffered_timing_watchdog(const timing_snapshot_t *snap) {
   wd_last_reset_us = now_us;
 }
 
+/* AirPlay realtime watchdog: stream is marked playing but either the PTP
+ * anchor mapping never becomes ready, or playout sync stalls. After 5 s reset
+ * the PTP estimator so the next status refresh can rebuild the anchor. */
+static void realtime_timing_watchdog(const timing_snapshot_t *snap, bool sync_valid) {
+  static uint32_t wd_generation = 0;
+  static int64_t wd_since_us = 0;
+  static int64_t wd_last_reset_us = 0;
+  static uint32_t wd_resets = 0;
+
+  const bool waiting = snap->stream_type == AUDIO_STREAM_REALTIME &&
+                       snap->playing &&
+                       (!timing_clock_ready(snap) || !sync_valid);
+  const int64_t now_us = esp_timer_get_time();
+  if (!waiting) {
+    wd_since_us = 0;
+    if (snap->generation != wd_generation) wd_resets = 0;
+    wd_generation = snap->generation;
+    return;
+  }
+  if (snap->generation != wd_generation || wd_since_us == 0) {
+    if (snap->generation != wd_generation) wd_resets = 0;
+    wd_generation = snap->generation;
+    wd_since_us = now_us;
+    wd_last_reset_us = 0;
+    return;
+  }
+  const int64_t waited_ms = (now_us - wd_since_us) / 1000LL;
+  if (waited_ms < (int64_t)AP2_TIMING_WD_TIMEOUT_MS) return;
+  if (wd_last_reset_us != 0 &&
+      (now_us - wd_last_reset_us) / 1000LL < (int64_t)AP2_TIMING_WD_RETRY_MS)
+    return;
+  if (wd_resets >= AP2_TIMING_WD_MAX_RESETS) return;
+
+  const char *reason = !timing_clock_ready(snap) ?
+      (!snap->anchor_valid ? "no-anchor" :
+       snap->timeline_reset_pending ? "timeline-reset-pending" : "anchor-map-missing")
+      : "no-playout-sync";
+  AP_LOGW(TAG,
+          "REALTIME WATCHDOG: ALAC silent for %lld ms, reason=%s | sync=%d "
+          "gen=%lu -> PTP reset %lu/%u",
+          (long long)waited_ms, reason, sync_valid ? 1 : 0,
+          (unsigned long)snap->generation,
+          (unsigned long)(wd_resets + 1U), (unsigned)AP2_TIMING_WD_MAX_RESETS);
+  ptp_clock_clear();
+  wd_resets++;
+  wd_last_reset_us = now_us;
+  wd_since_us = now_us;
+}
+
 /* The playout task never logs. It posts numbers into these
  * single-writer mailboxes (seqlock) and the low-priority audio_status_task
  * formats and prints them. A log line can block on UART/USB for milliseconds;
@@ -1331,6 +1392,7 @@ static void audio_status_task(void *arg) {
                  status_frames_to_ms(pcm_frames, sr));
       }
     } else if (task_stream == AUDIO_STREAM_REALTIME) {
+      realtime_timing_watchdog(&snap, sync_valid);
       realtime_receiver_usage_t usage = {0};
       realtime_receiver_get_usage(&usage);
       const uint32_t pressure[4] = {usage.dropped_data, usage.dropped_rtx,
@@ -2888,6 +2950,8 @@ static const audio_out_sample_t *output_stage(float *block, uint32_t frames,
   /* Loudness follows the volume just applied (current_q15 = its target). */
   audio_loudness_process_f32(block, frames, current_q15[0] > current_q15[1]
                                                 ? current_q15[0] : current_q15[1]);
+  audio_dsp_set_volume(current_q15[0] > current_q15[1] ? current_q15[0] : current_q15[1]);
+  audio_dsp_process(block, frames, 2, sample_rate > 0 ? sample_rate : 44100);
   fade_in_apply(block, frames);
   return audio_out_from_float_block_inplace(block, (size_t)frames * 2U);
 }
@@ -2915,10 +2979,12 @@ static bool playout_flush_checked(const char *reason) {
       aevt_post(AEVT_I2S_STOP, reason ? reason : "unknown",
                 (int32_t)__atomic_load_n(&s.generation, __ATOMIC_RELAXED), 0, 0, 0);
     }
-    /* I2S is stopped. Only now forget the EQ and loudness filters' memory of
-     * the audio before the stop, so whatever plays next starts from silence. */
+    /* I2S is stopped. Only now forget the EQ, loudness and DSP filters' memory
+     * of the audio before the stop, so whatever plays next starts from
+     * silence. */
     audio_eq_reset_state();
     audio_loudness_reset();
+    audio_dsp_reset_state();
     fade_in_arm();
     return true;
   }
@@ -2948,6 +3014,7 @@ static bool playout_keep_running_stop(const char *reason, bool *idle_zeros) {
   /* What plays next starts from silence, as after a real stop. */
   audio_eq_reset_state();
   audio_loudness_reset();
+  audio_dsp_reset_state();
   fade_in_arm();
   if (!*idle_zeros) {
     aevt_post(AEVT_I2S_IDLE, reason ? reason : "unknown",
@@ -3094,8 +3161,12 @@ static void ap2_playout_task(void *arg) {
    * returning, so one block is enough. */
   _Static_assert(sizeof(float) == sizeof(audio_out_sample_t),
                  "in-place float -> int32 conversion needs equal sizes");
+  /* Hot per-block buffer fits easily in cache; keeping it in PSRAM leaves
+   * internal RAM for Wi-Fi, RTSP and WebSocket stacks. */
   float *block = heap_caps_malloc(AUDIO_PLAYOUT_FRAMES * 2U * sizeof(float),
-                                  MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+                                  MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!block) block = heap_caps_malloc(AUDIO_PLAYOUT_FRAMES * 2U * sizeof(float),
+                                       MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   if (!block) block = malloc(AUDIO_PLAYOUT_FRAMES * 2U * sizeof(float));
   if (!block) {
     ESP_LOGE(TAG, "playout block allocation failed");
@@ -3161,7 +3232,166 @@ static void ap2_playout_task(void *arg) {
   double pid_d_filtered_ms_s = 0.0;
   bool pid_prev_valid = false;
 
+  bool local_on = false;
+  uint32_t local_rate_on = 0;
+  uint32_t local_rtp = 0;
+  int32_t local_ppm = 0;
+  int64_t local_servo_us = 0;
+  double local_fill_sum = 0.0;
+  uint32_t local_fill_n = 0;
+  bool local_prefill = true;
+
   while (__atomic_load_n(&s.engine_running, __ATOMIC_ACQUIRE)) {
+    /* Local PCM source (Snapcast): plain rate-paced playout, no PTP timeline. */
+    if (__atomic_load_n(&s_local_requested, __ATOMIC_ACQUIRE)) {
+      const uint32_t rate = __atomic_load_n(&s_local_rate, __ATOMIC_ACQUIRE);
+      if (!local_on || rate != local_rate_on) {
+        if (!playout_flush_checked("local-start")) {
+          vTaskDelay(1);
+          continue;
+        }
+        if (rate < 8000U || rate > 192000U ||
+            audio_playout_set_rate(rate) != ESP_OK) {
+          vTaskDelay(pdMS_TO_TICKS(10));
+          continue;
+        }
+        bool ok = true;
+        for (uint32_t k = 0; k < AUDIO_PLAYOUT_DMA_BLOCKS && ok; ++k) {
+          ok = audio_playout_preload_tagged(s_silence_block,
+                                            AUDIO_PLAYOUT_FRAMES, 0U, 0U) == ESP_OK;
+        }
+        if (!ok || audio_playout_enable() != ESP_OK) {
+          (void)playout_flush_checked("local-enable-fail");
+          vTaskDelay(1);
+          continue;
+        }
+        (void)audio_playout_reset_tune();
+        local_ppm = 0;
+        __atomic_store_n(&s_local_tune_ppm, 0, __ATOMIC_RELAXED);
+        local_servo_us = esp_timer_get_time();
+        local_fill_sum = 0.0;
+        local_fill_n = 0;
+        local_on = true;
+        local_rate_on = rate;
+        local_rtp = 0;
+        local_prefill = true;
+        idle_zeros = false;
+        state = PLAYOUT_STOPPED;
+        ESP_LOGI(TAG, "local PCM source started at %u Hz", (unsigned)rate);
+      }
+      if (audio_playout_free_blocks() == 0U) {
+        (void)audio_playout_wait_free(AUDIO_PLAYOUT_BATCH, pdMS_TO_TICKS(20));
+        continue;
+      }
+      uint32_t target = __atomic_load_n(&s_local_target_frames, __ATOMIC_ACQUIRE);
+      const uint32_t cap = LOCAL_RING_FRAMES - 2U * AUDIO_PLAYOUT_FRAMES;
+      if (target == 0U || target > cap) target = cap;
+      if (local_prefill && audio_receiver_local_buffered() >= target) {
+        local_prefill = false;
+        local_servo_us = esp_timer_get_time();
+        local_fill_sum = 0.0;
+        local_fill_n = 0;
+      }
+      uint32_t got = 0;
+      if (!local_prefill) {
+        const uint32_t w = __atomic_load_n(&s_local_w, __ATOMIC_ACQUIRE);
+        const uint32_t r = __atomic_load_n(&s_local_r, __ATOMIC_RELAXED);
+        uint32_t avail = w - r;
+        if (avail > LOCAL_RING_FRAMES) avail = LOCAL_RING_FRAMES;
+        got = avail < AUDIO_PLAYOUT_FRAMES ? avail : AUDIO_PLAYOUT_FRAMES;
+        if (got < AUDIO_PLAYOUT_FRAMES) {
+          /* Underrun: drop the partial block, output silence and wait until
+           * the ring has a full prebuffer again before resuming. */
+          s_local_underflows++;
+          local_prefill = true;
+          local_fill_sum = 0.0;
+          local_fill_n = 0;
+          local_servo_us = esp_timer_get_time();
+          got = 0;
+        } else {
+          uint32_t pos = r & (LOCAL_RING_FRAMES - 1U);
+          uint32_t remain = got;
+          float *out = block;
+          while (remain > 0U) {
+            uint32_t n = LOCAL_RING_FRAMES - pos;
+            if (n > remain) n = remain;
+            const int16_t *src = &s_local_ring[pos * 2U];
+            const uint32_t samples = n * 2U;
+            for (uint32_t i = 0; i < samples; ++i) {
+              out[i] = (float)src[i] * (1.0f / 32768.0f);
+            }
+            out += samples;
+            pos = 0U;
+            remain -= n;
+          }
+          __atomic_store_n(&s_local_r, r + got, __ATOMIC_RELEASE);
+        }
+      }
+      for (uint32_t i = got; i < AUDIO_PLAYOUT_FRAMES; ++i) {
+        block[i * 2U] = 0.0f;
+        block[i * 2U + 1U] = 0.0f;
+      }
+      audio_dsp_set_running(true);
+      const audio_out_sample_t *out_block =
+          output_stage(block, AUDIO_PLAYOUT_FRAMES, (int)rate, volume_current_q15);
+      if (playout_write(out_block, AUDIO_PLAYOUT_FRAMES, local_rtp++, 0x4C4F4341U) !=
+          ESP_OK) {
+        (void)playout_flush_checked("local-write-fail");
+        (void)audio_playout_reset_tune();
+        local_ppm = 0;
+        __atomic_store_n(&s_local_tune_ppm, 0, __ATOMIC_RELAXED);
+        local_on = false;
+        local_prefill = true;
+        vTaskDelay(1);
+        continue;
+      }
+      audio_playout_completion_t dc;
+      while (audio_playout_poll_completion(&dc)) { }
+
+      if (!local_prefill && got == AUDIO_PLAYOUT_FRAMES) {
+        /* Clock-drift servo (Snapcast local path). AirPlay servos the I2S clock
+         * to the sender's PTP timeline; Snapcast has no PTP, so the server and
+         * the ESP crystal would slowly diverge (tens of ppm). Integrate the
+         * average ring fill over 5 s and nudge the I2S MCLK in ppm to hold it. */
+        local_fill_sum += (double)audio_receiver_local_buffered();
+        local_fill_n++;
+        const int64_t servo_now = esp_timer_get_time();
+        if (local_servo_us == 0) local_servo_us = servo_now;
+        if (servo_now - local_servo_us >= 5000000LL && local_fill_n > 0) {
+          local_servo_us = servo_now;
+          const double avg_fill = local_fill_sum / (double)local_fill_n;
+          local_fill_sum = 0.0;
+          local_fill_n = 0;
+          const double err_ms = (avg_fill - (double)target) * 1000.0 / (double)rate;
+          if (err_ms > 2.0 || err_ms < -2.0) {
+            double want = err_ms * 8.0; /* ppm per ms of ring error */
+            if (want > 80.0) want = 80.0;
+            if (want < -80.0) want = -80.0;
+            const int32_t want_ppm = (int32_t)lround(want);
+            if (want_ppm != local_ppm) {
+              if (audio_playout_tune_ppm(want_ppm, NULL, NULL) == ESP_OK) {
+                local_ppm = want_ppm;
+                __atomic_store_n(&s_local_tune_ppm, want_ppm, __ATOMIC_RELAXED);
+              }
+            }
+          }
+        }
+      }
+      continue;
+    } else if (local_on) {
+      local_on = false;
+      (void)audio_playout_reset_tune();
+      local_ppm = 0;
+      __atomic_store_n(&s_local_tune_ppm, 0, __ATOMIC_RELAXED);
+      local_servo_us = 0;
+      local_fill_sum = 0.0;
+      local_fill_n = 0;
+      audio_dsp_set_running(false);
+      (void)playout_flush_checked("local-stop");
+      idle_zeros = false;
+      state = PLAYOUT_STOPPED;
+      continue;
+    }
     if (__atomic_exchange_n(&s.playout_servo_reset_requested, false,
                             __ATOMIC_ACQ_REL)) {
       /* A codec/session boundary is stronger than a normal timeline change.
@@ -4141,6 +4371,75 @@ static void ap2_playout_task(void *arg) {
 
 
 
+esp_err_t audio_receiver_local_reserve(void) {
+  if (!s_local_ring) {
+    s_local_ring = heap_caps_malloc((size_t)LOCAL_RING_FRAMES * 2U * sizeof(int16_t),
+                                    MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  }
+  return s_local_ring ? ESP_OK : ESP_ERR_NO_MEM;
+}
+
+esp_err_t audio_receiver_local_start(uint32_t sample_rate) {
+  if (sample_rate < 8000U || sample_rate > 192000U) return ESP_ERR_INVALID_ARG;
+  esp_err_t re = audio_receiver_local_reserve();
+  if (re != ESP_OK) return re;
+  __atomic_store_n(&s_local_w, 0U, __ATOMIC_RELEASE);
+  __atomic_store_n(&s_local_r, 0U, __ATOMIC_RELEASE);
+  s_local_underflows = 0;
+  __atomic_store_n(&s_local_rate, sample_rate, __ATOMIC_RELEASE);
+  __atomic_store_n(&s_local_requested, true, __ATOMIC_RELEASE);
+  return ESP_OK;
+}
+
+void audio_receiver_local_stop(void) {
+  __atomic_store_n(&s_local_requested, false, __ATOMIC_RELEASE);
+}
+
+bool audio_receiver_local_is_active(void) {
+  return __atomic_load_n(&s_local_requested, __ATOMIC_ACQUIRE);
+}
+
+uint32_t audio_receiver_local_underflows(void) {
+  return __atomic_load_n(&s_local_underflows, __ATOMIC_RELAXED);
+}
+
+void audio_receiver_local_set_target_frames(uint32_t frames) {
+  const uint32_t cap = LOCAL_RING_FRAMES - 2U * AUDIO_PLAYOUT_FRAMES;
+  if (frames > cap) frames = cap;
+  __atomic_store_n(&s_local_target_frames, frames, __ATOMIC_RELEASE);
+}
+
+int32_t audio_receiver_local_tune_ppm(void) {
+  return __atomic_load_n(&s_local_tune_ppm, __ATOMIC_ACQUIRE);
+}
+
+uint32_t audio_receiver_local_buffered(void) {
+  if (!s_local_ring) return 0U;
+  const uint32_t w = __atomic_load_n(&s_local_w, __ATOMIC_ACQUIRE);
+  const uint32_t r = __atomic_load_n(&s_local_r, __ATOMIC_ACQUIRE);
+  uint32_t used = w - r;
+  return used > LOCAL_RING_FRAMES ? LOCAL_RING_FRAMES : used;
+}
+
+uint32_t audio_receiver_local_write(const int16_t *stereo, uint32_t frames) {
+  if (!s_local_ring || !stereo || frames == 0U) return 0U;
+  const uint32_t w = __atomic_load_n(&s_local_w, __ATOMIC_RELAXED);
+  const uint32_t r = __atomic_load_n(&s_local_r, __ATOMIC_ACQUIRE);
+  uint32_t used = w - r;
+  if (used >= LOCAL_RING_FRAMES) return 0U;
+  uint32_t free_frames = LOCAL_RING_FRAMES - used;
+  uint32_t n = frames < free_frames ? frames : free_frames;
+  uint32_t pos = w & (LOCAL_RING_FRAMES - 1U);
+  uint32_t first = LOCAL_RING_FRAMES - pos;
+  if (first > n) first = n;
+  memcpy(&s_local_ring[pos * 2U], stereo, (size_t)first * 4U);
+  if (n > first) {
+    memcpy(s_local_ring, stereo + (size_t)first * 2U, (size_t)(n - first) * 4U);
+  }
+  __atomic_store_n(&s_local_w, w + n, __ATOMIC_RELEASE);
+  return n;
+}
+
 esp_err_t audio_receiver_init(void) {
   ESP_RETURN_ON_ERROR(realtime_receiver_reserve_data_task_memory(), TAG,
                       "ALAC data task memory reservation failed");
@@ -4194,7 +4493,11 @@ esp_err_t audio_receiver_init(void) {
   }
   if (!s.decode_pcm) {
     s.decode_pcm = heap_caps_malloc(AP2_PCM_CAPACITY_FRAMES * 2U * sizeof(int16_t),
-                                    MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+                                    MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s.decode_pcm) {
+      s.decode_pcm = heap_caps_malloc(AP2_PCM_CAPACITY_FRAMES * 2U * sizeof(int16_t),
+                                      MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    }
     if (!s.decode_pcm) {
       s.decode_pcm = malloc(AP2_PCM_CAPACITY_FRAMES * 2U * sizeof(int16_t));
     }
@@ -4630,6 +4933,13 @@ esp_err_t audio_receiver_start_stream(uint16_t data_port, uint16_t control_port,
         .deadline_ctx = NULL,
     };
     esp_err_t err = realtime_receiver_start(data_port, control_port, &cfg);
+    if (err != ESP_OK) {
+      /* Auto-recovery: clean up a failed start and retry once before giving
+       * up, so a transient socket/task error does not kill the AirPlay session. */
+      ESP_LOGW(TAG, "Realtime start failed (%s); retrying once", esp_err_to_name(err));
+      realtime_receiver_stop();
+      err = realtime_receiver_start(data_port, control_port, &cfg);
+    }
     if (err != ESP_OK) {
       __atomic_store_n(&s.realtime_stage_running, false, __ATOMIC_RELEASE);
       realtime_stage_kick();
